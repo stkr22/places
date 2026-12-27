@@ -78,7 +78,8 @@ class Geocoder:
         params: dict[str, str | int] = {"text": text}
         if near:
             params |= {"place": f"{near[0]},{near[1]}", "placeBias": _BIAS}
-        headers = {"User-Agent": f"places (+{settings.GEOCODER_CONTACT})"}
+        contact = settings.GEOCODER_CONTACT
+        headers = {"User-Agent": f"places (+{contact})" if contact else "places"}
         try:
             async with httpx.AsyncClient(transport=self._transport, timeout=_TIMEOUT_SECONDS) as client:
                 response = await client.get(settings.GEOCODER_URL, params=params, headers=headers)

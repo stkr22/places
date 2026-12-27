@@ -74,9 +74,11 @@ class Settings(BaseSettings):
     # The first public transport search from a new spot needs four requests in a row there.
     TRAVEL_TIME_TIMEOUT_SECONDS: float = Field(default=20, gt=0)
 
-    # Address lookup. Its usage policy asks for a way to reach the operator in the User-Agent.
+    # Address lookup. The usage policy asks for a way to reach the operator (a URL or an email
+    # address) in the User-Agent. Empty by default: it identifies you to a public service, so
+    # sending it is the operator's decision.
     GEOCODER_URL: str = "https://api.transitous.org/api/v1/geocode"
-    GEOCODER_CONTACT: str = "https://github.com/stkr22/places"
+    GEOCODER_CONTACT: str = ""
 
     LOG_LEVEL: str = "INFO"
 

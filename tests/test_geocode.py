@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from places.config import get_settings
 from places.services.geocode import Geocoder, GeocoderUnavailableError
 
 MATCH = {
@@ -33,7 +34,20 @@ async def test_lookup_reads_dedupes_and_caches() -> None:
     await geocoder.lookup(" weg  12", near=(52.5533, 13.3901))
     (request,) = requests
     assert request.url.params["place"] == "52.6,13.4"
-    assert "places" in request.headers["user-agent"]
+    # Whom to contact identifies the operator, so it is only sent once they have set it.
+    assert request.headers["user-agent"] == "places"
+
+
+async def test_the_operators_contact_is_sent_if_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "GEOCODER_CONTACT", "ops@example.com")
+    agents: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        agents.append(request.headers["user-agent"])
+        return httpx.Response(200, json=[])
+
+    await Geocoder(httpx.MockTransport(answer)).lookup("Weg 12")
+    assert agents == ["places (+ops@example.com)"]
 
 
 @pytest.mark.parametrize("response", [httpx.Response(500), httpx.Response(200, text="<html>")])

@@ -63,6 +63,8 @@ ENV STATIC_DIR=/app/static
 # Kubernetes the PVC is made writable via the pod's fsGroup instead.
 RUN mkdir -p /data && chown appuser:appuser /data
 VOLUME ["/data"]
+# Photos belong next to the database, on the same volume and in the same backup.
+ENV PHOTO_DIR=/data/photos
 
 ENV PATH="/app/.venv/bin:$PATH"
 USER appuser
