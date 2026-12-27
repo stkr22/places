@@ -1,6 +1,6 @@
 // Central QueryClient: query and mutation errors surface as toasts by default,
 // so individual pages don't need error plumbing. Two opt-outs via `meta`:
-// - mutations that report their own, more specific error (errorToast: false);
+// - requests that report their own, more specific error (errorToast: false);
 // - a page's primary queries (routeError), whose first-load failure already
 //   shows the route error page (the loader awaited them) and would otherwise
 //   be reported twice. Background refetch failures of those still toast,
@@ -29,6 +29,7 @@ function describe(error: unknown): string {
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
+      if (query.meta?.errorToast === false) return;
       if (query.meta?.routeError && query.state.data === undefined) return;
       notifyFromOutside(describe(error));
     },

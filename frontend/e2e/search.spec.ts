@@ -1,0 +1,80 @@
+import { expect, test } from './fixtures';
+
+test('search, filters and the way back live in the URL', async ({ page, api, tag }) => {
+  await api.place({ name: `Trattoria ${tag}`, tags: ['italian'] });
+  await api.place({ name: `Bar ${tag}`, category: 'Bar' });
+  await page.goto('/');
+  await page.getByRole('searchbox', { name: 'Search your places' }).fill(tag);
+
+  await page.getByRole('button', { name: 'Filters' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Filters' });
+  await dialog.getByRole('button', { name: 'Bar', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+});
+
+test('nearby keeps what is in reach and shows the time', async ({ page, api, tag }) => {
+  await api.place({ name: `Near ${tag}`, lat: 52.554, lon: 13.395 });
+  await api.place({ name: `Far ${tag}`, lat: 52.7, lon: 13.7 });
+  await page.goto(`/?q=${tag}`);
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nearby' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'On foot' }).or(dialog.getByRole('radio', { name: 'On foot' })).click();
+  await dialog.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await expect(page.getByRole('link', { name: new RegExp(`Near ${tag}.*min`) })).toBeVisible();
+});
+
+test('without permission the app says how to get a position', async ({ page, context }) => {
+  await context.clearPermissions();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Show my position' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+});
+
+test('nothing found offers the way out', async ({ page }) => {
+  await page.goto('/?q=nosuchplaceanywhere');
+  await expect(page.getByRole('heading', { name: 'Nothing found' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('a pin opens its place', async ({ page, api, tag }) => {
+  await api.place({ name: `Pin ${tag}`, lat: 52.6, lon: 13.3 });
+  await page.goto(`/?q=${tag}`);
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  const map = page.getByTestId('map');
+  await expect(map).toHaveAttribute('data-styled', 'true');
+  const box = (await map.boundingBox())!;
+  const phone = page.viewportSize()!.width < 768;
+  // The view is centred on the only result, within the part that nothing covers.
+  const y = phone ? (150 + box.height - 188) / 2 : (60 + box.height - 50) / 2;
+  await expect(async () => {
+    await page.mouse.click(box.x + box.width / 2, box.y + y - 15);
+    await expect(page.getByRole('heading', { name: `Pin ${tag}`, level: 1 })).toBeVisible({ timeout: 700 });
+  }).toPass({ timeout: 10_000 });
+});
+
+test('the sheet opens by tap and by drag', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only phones have the sheet');
+  await page.goto('/?q=nosuchplaceanywhere');
+  await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'half');
+  await page.getByRole('button', { name: 'Show more of the list' }).click();
+  const sheet = page.getByTestId('sheet');
+  await expect(sheet).toHaveAttribute('data-stop', 'full');
+  await page.waitForTimeout(400);
+  const handle = (await page.getByRole('button', { name: 'Show the map' }).boundingBox())!;
+  await page.mouse.move(200, handle.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(200, handle.y + 500, { steps: 8 });
+  await page.mouse.up();
+  await expect(sheet).toHaveAttribute('data-stop', 'peek');
+  await page.getByRole('button', { name: 'Show more of the list' }).press('Enter');
+  await expect(sheet).toHaveAttribute('data-stop', 'half');
+});

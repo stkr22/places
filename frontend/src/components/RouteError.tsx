@@ -28,7 +28,7 @@ export function RouteError() {
   const staleBuild = isChunkLoadError(error);
 
   return (
-    <div role="alert" className="card mx-auto mt-16 flex max-w-md flex-col items-center gap-3 p-8 text-center">
+    <div role="alert" className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 p-8 text-center">
       {notFound ? <SearchX className="h-10 w-10 text-faint" /> : <TriangleAlert className="h-10 w-10 text-warn" />}
       <p className="font-medium">
         {notFound
@@ -68,7 +68,7 @@ export function RouteError() {
 
 export function NotFoundPage() {
   return (
-    <div className="card mx-auto mt-16 flex max-w-md flex-col items-center gap-3 p-8 text-center">
+    <div className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 p-8 text-center">
       <p className="font-medium">This page doesn&apos;t exist.</p>
       <Link to="/" className="btn-secondary">
         Back to home

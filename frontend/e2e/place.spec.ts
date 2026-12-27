@@ -1,0 +1,104 @@
+import { expect, test } from './fixtures';
+
+// A one-pixel picture; the server decodes and resizes it like any other.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+test('add a place by looking it up', async ({ page, tag }) => {
+  await page.route('**/api/v1/lookup?*', (route) =>
+    route.fulfill({
+      json: [{ name: `Osteria ${tag}`, address: 'Testweg 1, 10178 Berlin', lat: 52.55, lon: 13.4, timezone: 'Europe/Berlin' }],
+    }),
+  );
+  await page.goto('/places/new');
+  await page.getByLabel('Where is it?').fill('Osteria');
+  await page.getByRole('list', { name: 'Matches' }).getByRole('button').first().click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(`Osteria ${tag}`);
+  await page.getByRole('button', { name: 'Restaurant' }).click();
+  await page.getByRole('button', { name: 'Add place' }).click();
+  await expect(page.getByRole('heading', { name: `Osteria ${tag}`, level: 1 })).toBeVisible();
+  await expect(page.getByText('Testweg 1, 10178 Berlin')).toBeVisible();
+  await expect(page.getByText('No visits yet')).toBeVisible();
+});
+
+test('add a place where I stand, even if the address service is down', async ({ page, tag }) => {
+  await page.goto('/places/new');
+  await page.getByRole('button', { name: 'Add place' }).click();
+  await expect(page.getByText('Give the place a name.')).toBeVisible();
+  await page.getByRole('button', { name: 'Where I am' }).click();
+  await page.getByLabel('Name', { exact: true }).fill(`Here ${tag}`);
+  await page.getByRole('button', { name: 'Hike' }).click();
+  await page.getByRole('button', { name: 'Add place' }).click();
+  await expect(page.getByRole('heading', { name: `Here ${tag}`, level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Navigate' })).toHaveAttribute('href', /destination=(52\.5522|Here)/);
+});
+
+test('visits count towards the average only with a rating', async ({ page, api, tag }) => {
+  const { id } = await api.place({ name: `Visited ${tag}` });
+  await page.goto(`/places/${id}`);
+  await page.getByRole('link', { name: 'Log visit' }).click();
+  await page.getByRole('button', { name: '4 stars' }).click();
+  await page.getByLabel('Notes').fill('Great pasta');
+  await page.getByRole('button', { name: 'Add a dish' }).click();
+  await page.getByLabel('Dish', { exact: true }).fill('Vitello');
+  await page.getByRole('button', { name: 'Liked it', exact: true }).click();
+  await page.getByRole('button', { name: 'Save visit' }).click();
+  await expect(page.getByRole('heading', { name: '1 visit' })).toBeVisible();
+  await expect(page.getByText('Great pasta')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Log visit' }).click();
+  await page.getByRole('button', { name: 'Yesterday' }).click();
+  await page.getByRole('button', { name: 'Save visit' }).click();
+  await expect(page.getByRole('heading', { name: '2 visits' })).toBeVisible();
+  await expect(page.getByText('Average of 1 rating')).toBeVisible();
+  const place = await api.get<{ rating_average: number }>(`/places/${id}`);
+  expect(place.rating_average).toBe(4);
+});
+
+test('sharing gives friends map links and nothing private', async ({ page, api, tag, isMobile }) => {
+  const { id } = await api.place({ name: `Shared ${tag}`, address: 'Testweg 2, 10178 Berlin', notes: 'Secret birthday spot' });
+  await api.post(`/places/${id}/visits`, { my_rating: 2, notes: 'Awful service', companions: ['Ben'] });
+  await page.addInitScript(() => {
+    // Chromium on Linux has no share sheet.
+    Object.assign(navigator, { share: async (data: ShareData) => void Object.assign(window, { shared: data.text }) });
+  });
+  await page.goto(`/places/${id}`);
+  await page.getByRole('button', { name: 'Share' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share this place' });
+  const text = dialog.getByTestId('share-text');
+  await expect(text).toContainText('https://www.google.com/maps/');
+  await expect(text).toContainText('https://maps.apple.com/');
+  for (const secret of ['birthday', 'Awful', 'Ben', 'localhost', id]) await expect(text).not.toContainText(secret);
+
+  await dialog.getByLabel('Include my note').check();
+  await expect(text).toContainText('Secret birthday spot');
+  await dialog.getByRole('button', { name: isMobile ? 'Share' : 'Copy' }).click();
+  await expect(dialog).toBeHidden();
+  const sent = isMobile
+    ? await page.evaluate(() => (window as unknown as { shared: string }).shared)
+    : await page.evaluate(() => navigator.clipboard.readText());
+  expect(sent).toContain(`Shared ${tag}`);
+  expect(sent).toContain('Secret birthday spot');
+});
+
+test('photos can be added, looked at and deleted', async ({ page, api, tag }) => {
+  const { id } = await api.place({ name: `Photo ${tag}` });
+  await page.goto(`/places/${id}`);
+  await page.locator('input[type=file][multiple]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByRole('button', { name: 'Open the cover photo' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: /Delete/ }).click();
+  await page.getByRole('dialog', { name: /Delete/ }).getByRole('button', { name: /Delete/ }).click();
+  await expect(page.getByRole('button', { name: 'Open the cover photo' })).toBeHidden();
+});
+
+test('deleting asks first', async ({ page, api, tag }) => {
+  const { id } = await api.place({ name: `Gone ${tag}` });
+  await page.goto(`/places/${id}/edit`);
+  await page.getByRole('button', { name: 'Delete place' }).click();
+  await page.getByRole('button', { name: 'Keep' }).click();
+  await expect(page.getByRole('heading', { name: 'Edit place' })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete place' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete place' }).click();
+  await expect(page.getByText('Place deleted')).toBeVisible();
+  expect((await page.request.get(`/api/v1/places/${id}`)).status()).toBe(404);
+});

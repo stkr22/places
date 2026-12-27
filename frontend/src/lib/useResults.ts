@@ -1,0 +1,53 @@
+// The search that the map and the list share.
+
+import { useQuery } from '@tanstack/react-query';
+
+import { searchQuery } from '../api/queries';
+import type { PlaceResult, SearchResponse } from '../api/types';
+import { toApiParams } from './filters';
+import type { Filters } from './filters';
+import { useGeolocation } from './geolocation';
+import type { Point } from './geolocation';
+
+interface Results {
+  data?: SearchResponse;
+  places: PlaceResult[];
+  outside: PlaceResult[];
+  origin?: Point;
+  isError: boolean;
+  /** The answer belongs to the current filters, even if its times are still rough. */
+  isCurrent: boolean;
+  /** Rough times are shown while the routed ones are on their way. */
+  isRouting: boolean;
+  /** "Nearby" can't start before the browser knows the position. */
+  isLocating: boolean;
+  retry: () => void;
+}
+
+const NONE: PlaceResult[] = [];
+
+export function useResults(filters: Filters): Results {
+  const { anchor, status } = useGeolocation();
+  const origin = filters.near === 'me' ? anchor : filters.near;
+  const isLocating = filters.near === 'me' && !anchor && (status === 'waiting' || status === 'off');
+  const params = toApiParams(filters, origin);
+  const hasTravel = !!origin;
+
+  const routed = useQuery(searchQuery(params, true));
+  const rough = useQuery({ ...searchQuery(params, false), enabled: hasTravel });
+
+  const roughReady = hasTravel && rough.data && !rough.isPlaceholderData;
+  const routedReady = routed.data && !routed.isPlaceholderData;
+  const data = routedReady ? routed.data : roughReady ? rough.data : routed.data;
+  return {
+    data,
+    places: data?.results ?? NONE,
+    outside: data?.outside ?? NONE,
+    origin,
+    isError: routed.isError && !data,
+    isCurrent: !!(routedReady || roughReady),
+    isRouting: !!roughReady && !routedReady && routed.isFetching,
+    isLocating,
+    retry: () => void routed.refetch(),
+  };
+}

@@ -1,0 +1,126 @@
+import { Link } from 'react-router';
+import { LoaderCircle } from 'lucide-react';
+
+import { hasFilters } from '../lib/filters';
+import type { Filters } from '../lib/filters';
+import { plural } from '../lib/format';
+import { distanceM, useGeolocation } from '../lib/geolocation';
+import type { useResults } from '../lib/useResults';
+import { PlaceRow } from './PlaceRow';
+import { Skeleton } from './Skeleton';
+
+type Results = ReturnType<typeof useResults>;
+
+export function ResultsHeader({ results, filters }: { results: Results; filters: Filters }) {
+  const { data, places, isLocating, isRouting, isError } = results;
+  let text = data ? plural(places.length, 'place') : 'Loading places';
+  if (data && places.length === 0) text = hasFilters(filters) ? 'Nothing found' : 'No places yet';
+  if (isError) text = 'Couldn’t load your places';
+  else if (isLocating) text = 'Finding your position';
+  const busy = isLocating || isRouting;
+  return (
+    <div className="flex items-baseline justify-between gap-3 px-5 pb-2 md:pt-2">
+      <h2 className="font-sign text-2xl font-bold" aria-live="polite">
+        {text}
+      </h2>
+      {busy ? (
+        <span className="flex items-center gap-1.5 text-[0.95rem] text-muted">
+          <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+          {isRouting && 'Checking routes'}
+        </span>
+      ) : (
+        filters.near && filters.mode === 'car' && <span className="text-[0.95rem] text-muted">without traffic or parking</span>
+      )}
+    </div>
+  );
+}
+
+interface Props {
+  results: Results;
+  filters: Filters;
+  search: string;
+  currentId?: string;
+  onReset: () => void;
+}
+
+export function PlaceList({ results, filters, search, currentId, onReset }: Props) {
+  const { data, places, isError, isLocating, isRouting, retry } = results;
+  const { anchor } = useGeolocation();
+
+  if (isError) {
+    return (
+      <Message text="The server didn’t answer. Check your connection.">
+        <button type="button" className="btn-primary" onClick={retry}>
+          Try again
+        </button>
+      </Message>
+    );
+  }
+  if (!data) {
+    return (
+      <div aria-busy className="flex flex-col gap-3 px-5 py-2">
+        {[0, 1, 2, 3].map((row) => (
+          <Skeleton key={row} className="h-16" />
+        ))}
+      </div>
+    );
+  }
+  if (places.length === 0 && !isLocating) {
+    return hasFilters(filters) ? (
+      <Message text={filters.near ? 'Nothing within reach. Allow more time or drop a filter.' : 'No place matches these filters.'}>
+        <button type="button" className="btn-secondary" onClick={onReset}>
+          Clear all filters
+        </button>
+      </Message>
+    ) : (
+      <Message text="Add the first place you want to remember, or bring your saved places from Google Maps.">
+        <Link to="/places/new" className="btn-primary">
+          Add a place
+        </Link>
+        <Link to="/import" className="btn-secondary">
+          Import from Google
+        </Link>
+      </Message>
+    );
+  }
+  const isRough = places.some((place) => place.travel?.rough);
+  return (
+    <>
+      <ul className="divide-y divide-line">
+        {places.map((place) => (
+          // Rows off screen cost nothing, which keeps long lists smooth.
+          <li key={place.id} className="[contain-intrinsic-size:auto_90px] [content-visibility:auto]">
+            <PlaceRow
+              place={place}
+              distance={anchor && !filters.near ? distanceM(anchor, place) : undefined}
+              search={search}
+              current={place.id === currentId}
+            />
+          </li>
+        ))}
+      </ul>
+      {filters.near && data.origin && (
+        <footer className="px-5 py-4 text-sm text-muted">
+          {isRough && !isRouting && <p className="mb-1">Times marked ~ are rough guesses from the distance.</p>}
+          {data.attribution && (
+            <p>
+              Travel times by{' '}
+              <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer" className="underline">
+                Transitous and its sources
+              </a>
+            </p>
+          )}
+        </footer>
+      )}
+    </>
+  );
+}
+
+function Message({ text, children }: { text: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-4 px-5 py-3">
+      <p className="text-muted">{text}</p>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  );
+}

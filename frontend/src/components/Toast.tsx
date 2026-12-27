@@ -64,10 +64,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       {/* A live region so screen readers announce toasts; errors interrupt.
-          Bottom of the screen on phones, top right on desktop. */}
+          Above the navigation and action bars on phones, top right on desktop. */}
       <div
         aria-live="polite"
-        className="fixed inset-x-3 bottom-3 z-50 flex flex-col-reverse gap-2 md:inset-x-auto md:bottom-auto md:right-6 md:top-6 md:w-96 md:flex-col"
+        className="fixed inset-x-3 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-50 flex flex-col-reverse gap-2 md:inset-x-auto md:bottom-auto md:right-6 md:top-6 md:w-96 md:flex-col"
       >
         {toasts.map((toast) => (
           <div
