@@ -10,8 +10,9 @@ import { placeQuery } from '../api/queries';
 import type { PlaceRead, VisitRead } from '../api/types';
 import { CollectionDialog } from '../components/CollectionDialog';
 import { useGoBack } from '../components/PanelHeader';
-import { Lightbox, PhotoButtons, PhotoStrip, useUpload } from '../components/Photos';
-import { ShareDialog } from '../components/ShareDialog';
+import { FailedUploads, Lightbox, PhotoButtons, PhotoStrip, useUpload } from '../components/Photos';
+import type { FailedUpload } from '../components/Photos';
+import { SharePlaceDialog } from '../components/ShareDialog';
 import { CategoryPlate, RatingPlate } from '../components/ui/Plate';
 import { Stars } from '../components/ui/Stars';
 import { formatDay, plural } from '../lib/format';
@@ -26,6 +27,8 @@ export function PlacePage() {
   const [photoId, setPhotoId] = useState<string>();
   const [dialog, setDialog] = useState<'share' | 'collections'>();
   const upload = useUpload(place.id);
+  const [failed, setFailed] = useState<FailedUpload[]>([]);
+  const sendPhotos = (files: File[], keep: FailedUpload[]) => upload.mutate(files, { onSuccess: (missing) => setFailed([...keep, ...missing]) });
   const cover = place.photos.find((photo) => photo.is_cover);
 
   return (
@@ -93,7 +96,8 @@ export function PlacePage() {
               <PhotoStrip photos={place.photos} onOpen={setPhotoId} />
             </div>
           )}
-          <PhotoButtons busy={upload.isPending} onFiles={(files) => files.length > 0 && upload.mutate({ files })} />
+          <FailedUploads failed={failed} busy={upload.isPending} onRetry={(files) => sendPhotos(files, [])} onDiscard={() => setFailed([])} />
+          <PhotoButtons busy={upload.isPending} onFiles={(files) => files.length > 0 && sendPhotos(files, failed)} />
         </section>
 
         <section>
@@ -131,7 +135,7 @@ export function PlacePage() {
       </div>
 
       {photoId && <Lightbox photos={place.photos} startId={photoId} onClose={() => setPhotoId(undefined)} />}
-      {dialog === 'share' && <ShareDialog place={place} onClose={() => setDialog(undefined)} />}
+      {dialog === 'share' && <SharePlaceDialog place={place} onClose={() => setDialog(undefined)} />}
       {dialog === 'collections' && <CollectionDialog place={place} onClose={() => setDialog(undefined)} />}
     </article>
   );

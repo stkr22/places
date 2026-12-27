@@ -21,6 +21,8 @@ interface Results {
   isRouting: boolean;
   /** "Nearby" can't start before the browser knows the position. */
   isLocating: boolean;
+  /** The position is blocked or can't be found. */
+  isLost: boolean;
   retry: () => void;
 }
 
@@ -30,6 +32,9 @@ export function useResults(filters: Filters): Results {
   const { anchor, status } = useGeolocation();
   const origin = filters.near === 'me' ? anchor : filters.near;
   const isLocating = filters.near === 'me' && !anchor && (status === 'waiting' || status === 'off');
+  const isLost = filters.near === 'me' && !anchor && !isLocating;
+  // Without a position nothing is known to be in reach; the matches then only show faded on the map.
+  const noOrigin = isLocating || isLost;
   const params = toApiParams(filters, origin);
   const hasTravel = !!origin;
 
@@ -41,13 +46,14 @@ export function useResults(filters: Filters): Results {
   const data = routedReady ? routed.data : roughReady ? rough.data : routed.data;
   return {
     data,
-    places: data?.results ?? NONE,
-    outside: data?.outside ?? NONE,
+    places: (noOrigin ? undefined : data?.results) ?? NONE,
+    outside: (noOrigin ? data?.results : data?.outside) ?? NONE,
     origin,
     isError: routed.isError && !data,
     isCurrent: !!(routedReady || roughReady),
     isRouting: !!roughReady && !routedReady && routed.isFetching,
     isLocating,
+    isLost,
     retry: () => void routed.refetch(),
   };
 }

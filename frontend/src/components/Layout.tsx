@@ -1,7 +1,7 @@
 // Navigation: a bar within thumb reach on phones, a rail on the left on desktop.
 
 import { Suspense } from 'react';
-import { NavLink, Outlet, useNavigation } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigation } from 'react-router';
 import { Layers, Map as MapIcon, Plus, Settings } from 'lucide-react';
 
 import { PageSkeleton } from './Skeleton';
@@ -52,8 +52,10 @@ export function Layout() {
 
 /** Frame of the pages without a map. */
 export function PageLayout() {
+  const { pathname } = useLocation();
   return (
-    <div className="h-full overflow-y-auto">
+    // Every page starts at its top.
+    <div key={pathname} className="h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-5 py-6 md:px-10 md:py-10">
         <Outlet />
       </div>

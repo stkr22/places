@@ -19,6 +19,9 @@ Project-specific notes:
 - Filters are plain Python over the whole collection (`services/catalog.py`, `services/search.py`). REST and MCP share them,
   so a new filter goes there and nowhere else.
 - What friends receive is built only in `frontend/src/lib/share.ts`. Ratings, visits, photos and app links never go in.
+- A write that depends on what is stored calls `db.begin_write` before its first read, or parallel requests undo each other.
+  `store_*` functions work within the caller's transaction; their public counterparts commit.
+- Forms use `useUnsaved`, and navigate in the callbacks of `mutate()`, which don't run once the user has left.
 - MCP tools live in `mcp_server.py`. They never delete, on purpose.
 - After changing routes or schemas, regenerate the frontend types (docs/development.md).
 - Query keys and definitions live in `frontend/src/api/queries.ts`. The React Compiler handles memoization, so skip

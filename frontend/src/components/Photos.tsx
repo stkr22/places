@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Camera, ChevronLeft, ChevronRight, ImagePlus, LoaderCircle, Trash2, X } from 'lucide-react';
 
+import { ApiError } from '../api/client';
 import { deletePhoto, refreshPlaces, updatePhoto, uploadPhoto } from '../api/mutations';
 import type { PhotoRead } from '../api/types';
+import { plural } from '../lib/format';
 import { imageUrl, shrink, thumbnailUrl } from '../lib/images';
 import { useMediaQuery } from '../lib/useMediaQuery';
-import { useToast } from './Toast';
 import { DeleteButton } from './ui/Dialog';
 
 // Naming the types makes iPhones convert their HEIC photos.
@@ -38,14 +39,20 @@ export function PhotoButtons({ onFiles, busy = false }: { onFiles: (files: File[
   );
 }
 
+export interface FailedUpload {
+  file: File;
+  /** The server didn't accept the file, so trying again is pointless. */
+  refused: boolean;
+}
+
 /** Uploads one after another; returns the files that failed. */
-export async function uploadAll(placeId: string, files: File[], visitId?: string): Promise<File[]> {
-  const failed: File[] = [];
+export async function uploadAll(placeId: string, files: File[], visitId?: string): Promise<FailedUpload[]> {
+  const failed: FailedUpload[] = [];
   for (const file of files) {
     try {
       await uploadPhoto(placeId, await shrink(file), visitId);
-    } catch {
-      failed.push(file);
+    } catch (error) {
+      failed.push({ file, refused: error instanceof ApiError && (error.status === 400 || error.status === 413) });
     }
   }
   await refreshPlaces();
@@ -53,15 +60,34 @@ export async function uploadAll(placeId: string, files: File[], visitId?: string
 }
 
 export function useUpload(placeId: string) {
-  const { notify } = useToast();
-  return useMutation({
-    mutationFn: ({ files, visitId }: { files: File[]; visitId?: string }) => uploadAll(placeId, files, visitId),
-    onSuccess: (failed) => {
-      if (failed.length > 0) {
-        notify(`Couldn’t upload ${failed.map((file) => file.name).join(', ')}. Use JPEG, PNG or WebP up to 20 MB.`, 'error');
-      }
-    },
-  });
+  return useMutation({ mutationFn: (files: File[]) => uploadAll(placeId, files) });
+}
+
+/** Keeps failed files at hand: a picture just taken often exists nowhere else on the phone. */
+export function FailedUploads({ failed, busy, onRetry, onDiscard }: { failed: FailedUpload[]; busy: boolean; onRetry: (files: File[]) => void; onDiscard: () => void }) {
+  if (failed.length === 0) return null;
+  const refused = failed.filter((entry) => entry.refused);
+  const again = failed.filter((entry) => !entry.refused).map(({ file }) => file);
+  return (
+    <div role="alert" className="mb-3 rounded-xl bg-accent-soft p-4">
+      {again.length > 0 && <p className="font-medium">{plural(again.length, 'photo')} couldn’t be uploaded. Check your connection.</p>}
+      {refused.length > 0 && (
+        <p className="font-medium break-words">
+          Not accepted: {refused.map(({ file }) => file.name).join(', ')}. Use JPEG, PNG or WebP up to 20 MB.
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {again.length > 0 && (
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => onRetry(again)}>
+            {busy ? 'Uploading' : 'Try again'}
+          </button>
+        )}
+        <button type="button" className="btn-secondary" disabled={busy} onClick={onDiscard}>
+          {again.length > 0 ? 'Discard' : 'OK'}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** Previews of files that are uploaded only when the form is saved. */
@@ -139,6 +165,8 @@ export function Lightbox({ photos, startId, onClose }: { photos: PhotoRead[]; st
       className="m-0 flex h-dvh max-h-none w-screen max-w-none flex-col bg-black p-0 text-white"
       onCancel={(event) => {
         event.preventDefault();
+        // A caption is saved when its field loses the focus.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         onClose();
       }}
       onKeyDown={(event) => {
@@ -163,7 +191,8 @@ export function Lightbox({ photos, startId, onClose }: { photos: PhotoRead[]; st
               onConfirm={async () => {
                 await deletePhoto(photo.id);
                 if (photos.length <= 1) onClose();
-                else setIndex(Math.max(index - 1, 0));
+                // The strip stays where it is and now shows the next photo, or the last one.
+                else setIndex(Math.min(index, photos.length - 2));
               }}
             />
           </span>

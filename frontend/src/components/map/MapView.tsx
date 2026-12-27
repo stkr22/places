@@ -284,7 +284,7 @@ export function MapView(props: Props) {
     if (points.length === 0) return;
     const bounds = new LngLatBounds();
     points.forEach(({ lon, lat }) => bounds.extend([lon, lat]));
-    map.fitBounds(bounds, { padding: currentPadding(), maxZoom: 15, animate: animate && !first, linear: true });
+    map.fitBounds(bounds, { padding: currentPadding(), maxZoom: 15, animate: animate && !first, linear: true, absolutePadding: true });
   }, [ready, fitKey, places, origin, selectedId, animate]);
 
   // Own position

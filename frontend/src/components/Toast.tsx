@@ -2,7 +2,7 @@
 // module-level bridge so the QueryClient (created outside React) can raise
 // toasts without prop drilling.
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 
@@ -42,6 +42,13 @@ export function useToast(): ToastContextValue {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
+  const area = useRef<HTMLDivElement>(null);
+  // As a popover, opened anew for each message, it lies above dialogs opened before.
+  useLayoutEffect(() => {
+    const element = area.current;
+    if (element?.matches(':popover-open')) element.hidePopover();
+    if (toasts.length > 0) element?.showPopover();
+  }, [toasts]);
 
   const notify = (message: string, kind: ToastKind = 'success', action?: ToastAction) => {
     const id = nextId.current++;
@@ -66,8 +73,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {/* A live region so screen readers announce toasts; errors interrupt.
           Above the navigation and action bars on phones, top right on desktop. */}
       <div
+        ref={area}
+        popover="manual"
         aria-live="polite"
-        className="fixed inset-x-3 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-50 flex flex-col-reverse gap-2 md:inset-x-auto md:bottom-auto md:right-6 md:top-6 md:w-96 md:flex-col"
+        className="fixed inset-x-3 top-auto m-0 w-auto border-0 bg-transparent p-0 open:flex bottom-[calc(8.75rem+env(safe-area-inset-bottom))] flex-col-reverse gap-2 md:inset-x-auto md:bottom-auto md:right-6 md:top-6 md:w-96 md:flex-col"
       >
         {toasts.map((toast) => (
           <div

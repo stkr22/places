@@ -10,18 +10,17 @@ import { ArrowLeft, GripVertical, Map as MapIcon, Pencil, Share2, X } from 'luci
 import { deleteCollection, orderCollection, setInCollection, updateCollection } from '../api/mutations';
 import { collectionQuery } from '../api/queries';
 import type { CollectionRead, PlaceSummary } from '../api/types';
-import { useShare } from '../components/ShareDialog';
+import { ShareCollectionDialog } from '../components/ShareDialog';
 import { useToast } from '../components/Toast';
 import { DeleteButton, Dialog } from '../components/ui/Dialog';
 import { Field } from '../components/ui/Field';
 import { RatingPlate } from '../components/ui/Plate';
 import { PlacePicture } from '../components/PlaceRow';
-import { collectionText } from '../lib/share';
 
 export function CollectionPage() {
   const { id = '' } = useParams();
   const { data: collection } = useSuspenseQuery(collectionQuery(id));
-  const share = useShare();
+  const [sharing, setSharing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [places, setPlaces] = useState(collection.places);
   const [known, setKnown] = useState(collection.places);
@@ -74,7 +73,7 @@ export function CollectionPage() {
               <MapIcon className="h-5 w-5" />
               Show on map
             </Link>
-            <button type="button" className="btn-secondary flex-1 md:flex-none" onClick={() => void share(collection.name, collectionText(collection.name, places))}>
+            <button type="button" className="btn-secondary flex-1 md:flex-none" onClick={() => setSharing(true)}>
               <Share2 className="h-5 w-5" />
               Share
             </button>
@@ -90,6 +89,7 @@ export function CollectionPage() {
           </DndContext>
         </>
       )}
+      {sharing && <ShareCollectionDialog name={collection.name} places={places} onClose={() => setSharing(false)} />}
       {editing && <EditDialog collection={collection} onClose={() => setEditing(false)} />}
     </>
   );

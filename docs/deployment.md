@@ -11,6 +11,7 @@ What the app needs from the cluster. The manifests live elsewhere.
 - Run `alembic upgrade head` from the same image, volume and environment before the app starts, for example as an init
   container. It does nothing if the database is current.
 - Probes on port 8000: liveness `GET /healthz`, readiness `GET /readyz`, which also checks the database.
+- Memory limit: 1 GiB. Large photos are decoded one at a time, but one can briefly need several hundred megabytes.
 - Only `/data` has to be writable, besides a `/tmp` for uploads.
 
 ## Storage and backup
@@ -53,8 +54,9 @@ copy, without the photo files.
 - One HTTPRoute for the host, all paths to port 8000, HTTPS only. Browsers don't share the position over plain HTTP.
 - **Don't expose `/metrics`.** It has no login. Exclude the path from the route and let only the metrics scraper reach it
   inside the cluster.
-- Allow request bodies of at least 20 MB for photos, and responses that take up to 30 seconds: the first public transport
-  search from a new spot is slow.
+- Allow request bodies of up to 21 MB, for photos. The app itself refuses anything larger, and more than 1 MB on all
+  paths except uploads and imports.
+- Allow responses that take up to 30 seconds: the first public transport search from a new spot is slow.
 - Egress: DNS, Zitadel, travel-time-mcp and `api.transitous.org` on port 443. Map tiles come from
   `tiles.openfreemap.org`, but the browser fetches those itself.
 

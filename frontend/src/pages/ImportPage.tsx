@@ -11,6 +11,7 @@ import type { Candidate, CategoryRead, ImportEntry, ImportPreview } from '../api
 import { useToast } from '../components/Toast';
 import { Stars } from '../components/ui/Stars';
 import { formatDay, plural } from '../lib/format';
+import { useUnsaved } from '../lib/useUnsaved';
 
 interface Row {
   entry: ImportEntry;
@@ -19,6 +20,8 @@ interface Row {
   categoryId: string;
   /** For saved lists, which come without coordinates. Undefined until looked up. */
   candidates?: Candidate[];
+  /** The lookup didn't answer, which says nothing about the address. */
+  failed?: boolean;
   choice: number;
 }
 
@@ -43,7 +46,8 @@ export function ImportPage() {
       setRows(
         next.entries.map((entry) => ({
           entry,
-          include: true,
+          // Whether it is the same place only the user can tell; adding it twice would be the worse guess.
+          include: !entry.similar_place,
           // A review proves a visit. The other files don't say.
           visited: next.kind === 'reviews',
           categoryId: other?.id ?? '',
@@ -56,12 +60,15 @@ export function ImportPage() {
   const change = (index: number, patch: Partial<Row>) => setRows((all) => all.map((row, position) => (position === index ? { ...row, ...patch } : row)));
 
   // One lookup at a time: the free service behind it rejects bursts.
-  const next = rows.findIndex((row) => row.entry.lat === null && !row.candidates);
+  const next = rows.findIndex((row) => row.entry.lat === null && !row.candidates && !row.failed);
   const lookUp = useEffectEvent(async (index: number, isCurrent: () => boolean) => {
     const row = rows[index];
     if (!row) return;
-    const candidates = await queryClient.fetchQuery(lookupQuery(row.entry.name)).catch(() => []);
-    if (isCurrent()) change(index, { candidates, include: candidates.length > 0 });
+    const candidates = await queryClient.fetchQuery(lookupQuery(row.entry.name)).catch(() => undefined);
+    if (!isCurrent()) return;
+    if (!candidates) change(index, { failed: true });
+    // Never ticks an entry, which may have been left out on purpose.
+    else change(index, candidates.length > 0 ? { candidates } : { candidates, include: false });
   });
   useEffect(() => {
     if (next < 0) return;
@@ -71,6 +78,9 @@ export function ImportPage() {
       current = false;
     };
   }, [next]);
+
+  const { question, release } = useUnsaved(rows.length > 0);
+  const unanswered = rows.filter((row) => row.failed);
 
   const locate = (row: Row) => {
     if (row.entry.lat !== null && row.entry.lon !== null) return { lat: row.entry.lat, lon: row.entry.lon, address: row.entry.address };
@@ -99,12 +109,14 @@ export function ImportPage() {
       ),
     onSuccess: (result) => {
       notify(`${plural(result.places_added, 'place')} added${result.unchanged > 0 ? `, ${result.unchanged} already known` : ''}`);
+      release();
       void navigate('/');
     },
   });
 
   return (
     <>
+      {question}
       <Link to="/settings" className="-ml-2 inline-flex min-h-11 items-center gap-2 px-2 text-muted hover:text-ink">
         <ArrowLeft className="h-5 w-5" />
         Settings
@@ -142,6 +154,14 @@ export function ImportPage() {
               <LoaderCircle className="h-4 w-4 animate-spin" />
               Looking up addresses, {next + 1} of {rows.length}
             </p>
+          )}
+          {unanswered.length > 0 && next < 0 && (
+            <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-accent-soft p-4">
+              <p className="flex-1">The address lookup didn’t answer for {plural(unanswered.length, 'place')}.</p>
+              <button type="button" className="btn-secondary" onClick={() => setRows(rows.map((row) => ({ ...row, failed: false })))}>
+                Try again
+              </button>
+            </div>
           )}
           <div className="my-4 flex flex-col gap-4 md:flex-row md:items-end">
             <label className="flex-1">
@@ -210,6 +230,8 @@ function EntryRow({ row, categories, onChange }: { row: Row; categories: Categor
         )}
         {entry.notes && <p className="mt-1 line-clamp-2 break-words">{entry.notes}</p>}
         {entry.existing_place && <p className="mt-1 text-warn">Already in your places as {entry.existing_place}</p>}
+        {entry.similar_place && <p className="mt-1 text-warn">Similar to {entry.similar_place}, which is close by. Tick it to add it as a new place.</p>}
+        {row.failed && <p className="mt-1 text-warn">Not looked up yet.</p>}
         {missing && <p className="mt-1 text-warn">No address found. Add this place by hand.</p>}
         {candidates && candidates.length > 0 && (
           <select aria-label={`Address of ${entry.name}`} value={row.choice} className="field mt-2" onChange={(event) => onChange({ choice: Number(event.target.value) })}>

@@ -20,9 +20,11 @@ interface Props {
   onStop: (stop: SheetStop) => void;
   header: ReactNode;
   children: ReactNode;
+  /** A new key starts at the top again. */
+  contentKey: string;
 }
 
-export function Sheet({ stop, onStop, header, children }: Props) {
+export function Sheet({ stop, onStop, header, children, contentKey }: Props) {
   const sheet = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLButtonElement>(null);
   const [drag, setDrag] = useState<number>();
@@ -110,6 +112,7 @@ export function Sheet({ stop, onStop, header, children }: Props) {
       </div>
       {/* Only the visible part scrolls, or the last entries would stay below the edge. */}
       <div
+        key={contentKey}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         style={{ paddingBottom: stop === 'full' ? 0 : OFFSETS[stop] }}
       >

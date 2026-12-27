@@ -6,9 +6,12 @@ import { api, jsonBody } from './client';
 import type { ImportItem, ImportResult, PhotoRead, PlaceInput, PlaceRead, VisitInput, VisitLogged, VisitRead } from './types';
 
 export async function refreshPlaces(): Promise<void> {
-  await Promise.all(
-    ['places', 'categories', 'tags', 'collections'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
-  );
+  // Not awaited: with "nearby" on, the map's search can take 20 seconds, and nothing that follows a save shows it.
+  void queryClient.invalidateQueries({ queryKey: ['places', 'search'] });
+  await Promise.all([
+    queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === 'places' && queryKey[1] !== 'search' }),
+    ...['categories', 'tags', 'collections'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+  ]);
 }
 
 async function write<T>(method: string, path: string, body?: unknown): Promise<T> {

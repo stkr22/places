@@ -10,13 +10,15 @@ import { deleteVisit, logVisit, updateVisit } from '../api/mutations';
 import { placeQuery } from '../api/queries';
 import type { DishRead, PlaceRead, VisitRead } from '../api/types';
 import { PanelHeader, useGoBack } from '../components/PanelHeader';
-import { PendingPhotos, PhotoButtons, uploadAll } from '../components/Photos';
+import { FailedUploads, PendingPhotos, PhotoButtons, uploadAll } from '../components/Photos';
+import type { FailedUpload } from '../components/Photos';
 import { useToast } from '../components/Toast';
 import { DeleteButton } from '../components/ui/Dialog';
 import { Field } from '../components/ui/Field';
 import { StarsInput } from '../components/ui/Stars';
 import { TokenInput } from '../components/ui/TokenInput';
-import { daysAgo, plural } from '../lib/format';
+import { daysAgo } from '../lib/format';
+import { useUnsaved } from '../lib/useUnsaved';
 
 export function VisitFormPage() {
   const { id = '', visitId } = useParams();
@@ -36,10 +38,15 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
   const [companions, setCompanions] = useState(visit?.companions ?? []);
   const [files, setFiles] = useState<File[]>([]);
   const [separate, setSeparate] = useState(false);
+  // Set once the visit itself is stored and only photos are missing.
+  const [stored, setStored] = useState<{ id: string; failed: FailedUpload[] }>();
+  const snapshot = JSON.stringify([rating, day, notes, dishes, companions, files.length]);
+  const [initial] = useState(snapshot);
   const sameDay = visit || !day ? undefined : place.visits.find((entry) => entry.visited_on === day);
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (again?: File[]) => {
+      if (stored) return { id: stored.id, failed: await uploadAll(place.id, again ?? [], stored.id) };
       const input = {
         visited_on: day,
         notes,
@@ -50,27 +57,57 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
       const saved = visit
         ? await updateVisit(visit.id, input)
         : await logVisit(place.id, { ...input, separate: !!sameDay && separate });
-      const failed = files.length > 0 ? await uploadAll(place.id, files, saved.id) : [];
-      return failed.length;
+      return { id: saved.id, failed: files.length > 0 ? await uploadAll(place.id, files, saved.id) : [] };
     },
-    onSuccess: (failed) => {
-      // The visit itself is stored, so staying here would only invite saving it twice.
-      if (failed > 0) notify(`Visit saved, but ${plural(failed, 'photo')} couldn’t be uploaded. Add them on the place’s page.`, 'error');
-      else notify(visit ? 'Visit changed' : 'Visit logged');
-      goBack();
+    onSuccess: ({ failed }) => {
+      if (failed.length === 0) notify(visit ? 'Visit changed' : 'Visit logged');
     },
   });
+  const { question, release } = useUnsaved(!save.isPending && (stored !== undefined || snapshot !== initial));
+  const leave = () => {
+    release();
+    goBack();
+  };
+  // Passed here rather than above, because these don't run if the user has already left.
+  const send = (again?: File[]) =>
+    save.mutate(again, {
+      onSuccess: ({ id, failed }) => {
+        if (failed.length > 0) setStored({ id, failed });
+        else leave();
+      },
+    });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    save.mutate();
+    send();
   };
   // People who came along before are the likeliest companions.
   const known = [...new Set(place.visits.flatMap((entry) => entry.companions))];
   const knownDishes = [...new Set(place.visits.flatMap((entry) => entry.dishes.map((dish) => dish.name)))];
 
+  if (stored) {
+    return (
+      <div className="flex min-h-full flex-col">
+        <PanelHeader title={place.name} onBack={goBack} />
+        <div className="px-5 py-5">
+          <p className="mb-4">Your visit is saved.</p>
+          <FailedUploads failed={stored.failed} busy={save.isPending} onRetry={send} onDiscard={leave} />
+        </div>
+        {question}
+      </div>
+    );
+  }
+
   return (
-    <form className="flex min-h-full flex-col" onSubmit={submit}>
+    <form
+      className="flex min-h-full flex-col"
+      onSubmit={submit}
+      onKeyDown={(event) => {
+        // Enter in a dish means "done with this field", not "save the visit".
+        if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+      }}
+    >
+      {question}
       <PanelHeader title={visit ? 'Edit visit' : `Visit to ${place.name}`} onBack={goBack} />
       <div className="flex flex-1 flex-col gap-6 px-5 py-5">
         <div>
@@ -117,7 +154,7 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
             onConfirm={async () => {
               await deleteVisit(visit.id);
               notify('Visit deleted');
-              goBack();
+              leave();
             }}
           />
         )}

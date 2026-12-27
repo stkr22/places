@@ -4,7 +4,7 @@ import { LoaderCircle } from 'lucide-react';
 import { hasFilters } from '../lib/filters';
 import type { Filters } from '../lib/filters';
 import { plural } from '../lib/format';
-import { distanceM, useGeolocation } from '../lib/geolocation';
+import { distanceM, GEOLOCATION_HELP, startGeolocation, useGeolocation } from '../lib/geolocation';
 import type { useResults } from '../lib/useResults';
 import { PlaceRow } from './PlaceRow';
 import { Skeleton } from './Skeleton';
@@ -16,6 +16,7 @@ export function ResultsHeader({ results, filters }: { results: Results; filters:
   let text = data ? plural(places.length, 'place') : 'Loading places';
   if (data && places.length === 0) text = hasFilters(filters) ? 'Nothing found' : 'No places yet';
   if (isError) text = 'Couldn’t load your places';
+  else if (results.isLost) text = 'Where are you?';
   else if (isLocating) text = 'Finding your position';
   const busy = isLocating || isRouting;
   return (
@@ -41,11 +42,14 @@ interface Props {
   search: string;
   currentId?: string;
   onReset: () => void;
+  onPickPoint: () => void;
+  /** Drops "nearby" and keeps the other filters. */
+  onAnywhere: () => void;
 }
 
-export function PlaceList({ results, filters, search, currentId, onReset }: Props) {
+export function PlaceList({ results, filters, search, currentId, onReset, onPickPoint, onAnywhere }: Props) {
   const { data, places, isError, isLocating, isRouting, retry } = results;
-  const { anchor } = useGeolocation();
+  const { anchor, status } = useGeolocation();
 
   if (isError) {
     return (
@@ -56,7 +60,22 @@ export function PlaceList({ results, filters, search, currentId, onReset }: Prop
       </Message>
     );
   }
-  if (!data) {
+  if (results.isLost) {
+    return (
+      <Message text={GEOLOCATION_HELP[status] ?? ''}>
+        <button type="button" className="btn-primary" onClick={onPickPoint}>
+          Pick a point
+        </button>
+        <button type="button" className="btn-secondary" onClick={startGeolocation}>
+          Try again
+        </button>
+        <button type="button" className="btn-secondary" onClick={onAnywhere}>
+          Show all places
+        </button>
+      </Message>
+    );
+  }
+  if (!data || isLocating) {
     return (
       <div aria-busy className="flex flex-col gap-3 px-5 py-2">
         {[0, 1, 2, 3].map((row) => (
@@ -65,7 +84,7 @@ export function PlaceList({ results, filters, search, currentId, onReset }: Prop
       </div>
     );
   }
-  if (places.length === 0 && !isLocating) {
+  if (places.length === 0) {
     return hasFilters(filters) ? (
       <Message text={filters.near ? 'Nothing within reach. Allow more time or drop a filter.' : 'No place matches these filters.'}>
         <button type="button" className="btn-secondary" onClick={onReset}>

@@ -943,7 +943,9 @@ export interface components {
             /** Visited On */
             visited_on: string | null;
             /** Existing Place */
-            existing_place: string | null;
+            existing_place?: string | null;
+            /** Similar Place */
+            similar_place?: string | null;
         };
         /**
          * ImportItem
@@ -1435,6 +1437,11 @@ export interface components {
              */
             open_now: boolean | null;
             links: components["schemas"]["MapLinks"];
+            /**
+             * Open At Requested Time
+             * @description Only with open_at, while open_now is always about this moment.
+             */
+            open_at_requested_time?: boolean | null;
             /** Distance M */
             distance_m?: number | null;
             travel?: components["schemas"]["TravelInfo"] | null;

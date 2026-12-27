@@ -21,10 +21,24 @@ export function logoutUrl(): string {
   return `${BASE}/auth/logout`;
 }
 
+interface FieldError {
+  type: string;
+  loc: (string | number)[];
+  msg: string;
+}
+
+/** Says which field was rejected. Patterns mean nothing to a reader, so they are left out. */
+function describeField({ type, loc, msg }: FieldError): string {
+  const name = String(loc.filter((part) => typeof part === 'string').at(-1) ?? 'Input').replaceAll('_', ' ');
+  const reason = type === 'string_pattern_mismatch' ? 'contains characters that aren’t allowed' : msg.replace(/^Value error, /, '');
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${reason}.`;
+}
+
 async function parseError(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { detail?: unknown };
     if (typeof body.detail === 'string') return body.detail;
+    if (Array.isArray(body.detail)) return (body.detail as FieldError[]).map(describeField).join(' ');
   } catch {
     // Non-JSON error body; fall through to the status text.
   }

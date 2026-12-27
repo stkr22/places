@@ -19,6 +19,7 @@ import type { Point } from '../lib/geolocation';
 import { formatRanges, hasHours, parseRanges, WEEKDAY_LABELS, WEEKDAYS } from '../lib/hours';
 import type { Weekday } from '../lib/hours';
 import { iconFor } from '../lib/icons';
+import { useUnsaved } from '../lib/useUnsaved';
 
 export function PlaceFormPage() {
   const { id } = useParams();
@@ -62,6 +63,10 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
     return text;
   });
   const [tried, setTried] = useState(false);
+  // Not derived from the hours: the section would close while someone types them.
+  const [showsMore, setShowsMore] = useState(!!place);
+  const snapshot = JSON.stringify([point, fields, categoryId, placeTags, hours]);
+  const [initial] = useState(snapshot);
   const set = (change: Partial<typeof fields>) => setFields({ ...fields, ...change });
 
   const category = categories.find(({ id }) => id === categoryId);
@@ -84,21 +89,28 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
         opening_hours: hasHours(parsed) ? parsed : null,
       });
     },
-    onSuccess: (saved) => {
-      notify(place ? 'Place changed' : 'Place added');
-      if (place) goBack();
-      else void navigate(`/places/${saved.id}`, { replace: true });
-    },
+    onSuccess: () => notify(place ? 'Place changed' : 'Place added'),
   });
+  const { question, release } = useUnsaved(!save.isPending && snapshot !== initial);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
-    if (complete) save.mutate();
+    if (wrongDays.length > 0) setShowsMore(true);
+    if (!complete) return;
+    save.mutate(undefined, {
+      // Runs only while the form is still open; whoever left in the meantime stays where they went.
+      onSuccess: (saved) => {
+        release();
+        if (place) goBack();
+        else void navigate(`/places/${saved.id}`, { replace: true });
+      },
+    });
   };
 
   return (
     <form noValidate className="flex min-h-full flex-col" onSubmit={submit}>
+      {question}
       <PanelHeader title={place ? 'Edit place' : 'Add a place'} onBack={goBack} />
       <div className="flex flex-1 flex-col gap-6 px-5 py-5">
         <WhereInput
@@ -158,7 +170,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
           {(props) => <textarea {...props} rows={3} maxLength={10_000} value={fields.notes} placeholder="Ask for a table in the courtyard" className="field field-sizing-content min-h-24" onChange={(event) => set({ notes: event.target.value })} />}
         </Field>
 
-        <details className="group border-t border-line pt-2" open={wrongDays.length > 0 || !!place}>
+        <details className="group border-t border-line pt-2" open={showsMore} onToggle={(event) => setShowsMore(event.currentTarget.open)}>
           <summary className="flex min-h-11 list-none items-center justify-between font-medium [&::-webkit-details-marker]:hidden">
             Address, contact and opening hours
             <ChevronDown className="h-5 w-5 text-muted transition-transform group-open:rotate-180" />
@@ -194,7 +206,11 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
             onConfirm={async () => {
               await deletePlace(place.id);
               notify('Place deleted');
-              void navigate('/', { replace: true });
+              release();
+              // The entry before this one in the history is the page of the place that is now gone.
+              const { idx } = (window.history.state ?? {}) as { idx?: number };
+              if (idx && idx >= 2) void navigate(-2);
+              else void navigate('/', { replace: true });
             }}
           />
         )}
@@ -218,7 +234,9 @@ interface WhereProps {
 function WhereInput({ point, autoFocus, onPoint, onCandidate }: WhereProps) {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
-  const [wantsPosition, setWantsPosition] = useState(false);
+  // Holds the point known when the position was asked for.
+  const [asked, setAsked] = useState<{ point?: Point }>();
+  const wantsPosition = asked !== undefined;
   const { position, status } = useGeolocation();
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 350);
@@ -227,8 +245,11 @@ function WhereInput({ point, autoFocus, onPoint, onCandidate }: WhereProps) {
   const { data: found, isFetching, isError } = useQuery({ ...lookupQuery(query), enabled: query.length > 2 });
 
   // Adjusted while rendering, as soon as the position that was asked for is known.
-  if (wantsPosition && position) {
-    setWantsPosition(false);
+  if (asked && asked.point !== point) {
+    // Finding the position took so long that another point was chosen meanwhile.
+    setAsked(undefined);
+  } else if (asked && position) {
+    setAsked(undefined);
     onPoint({ lat: position.lat, lon: position.lon });
   }
   const help = wantsPosition ? GEOLOCATION_HELP[status] : undefined;
@@ -294,7 +315,7 @@ function WhereInput({ point, autoFocus, onPoint, onCandidate }: WhereProps) {
           className="chip"
           onClick={() => {
             startGeolocation();
-            setWantsPosition(true);
+            setAsked({ point });
           }}
         >
           <LocateFixed className={`h-4 w-4 ${wantsPosition && !help ? 'animate-pulse' : ''}`} />

@@ -2,7 +2,7 @@
 // the list, a place or a form. Going back therefore finds it as it was.
 
 import { useEffect, useRef, useState } from 'react';
-import { Outlet, useMatch, useNavigate, useSearchParams } from 'react-router';
+import { Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { LocateFixed, X } from 'lucide-react';
 
 import { FilterBar } from '../components/FilterBar';
@@ -21,6 +21,7 @@ import { useResults } from '../lib/useResults';
 
 export function MapPage() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { notify } = useToast();
   const isDesktop = useIsDesktop();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -41,19 +42,19 @@ export function MapPage() {
     if (filters.near === 'me') startGeolocation();
   }, [filters.near]);
 
+  // With "nearby" on, the list itself explains the problem.
   const help = GEOLOCATION_HELP[geolocation.status];
-  const wantsPosition = following || filters.near === 'me';
   const complained = useRef<string>(undefined);
   useEffect(() => {
     if (!help) complained.current = undefined;
-    if (!help || !wantsPosition || complained.current === help) return;
+    if (!help || !following || complained.current === help) return;
     complained.current = help;
     notify(help, 'error');
     setFollowing(false);
-  }, [help, wantsPosition, notify]);
+  }, [help, following, notify]);
 
   // With nothing to list, the sheet opens far enough to show what to do about it.
-  const nothing = results.isError || (results.isCurrent && results.places.length === 0);
+  const nothing = results.isError || results.isLost || (results.isCurrent && results.places.length === 0);
   const sheetStop = stop ?? (nothing ? 'half' : 'peek');
 
   const change = (next: Filters) => {
@@ -73,21 +74,24 @@ export function MapPage() {
   };
 
   const bar = <FilterBar filters={filters} onChange={change} onNearby={() => setDialog('nearby')} onMore={() => setDialog('filters')} />;
-  const list = <PlaceList results={results} filters={filters} search={search} currentId={placeId} onReset={() => setSearchParams({})} />;
+  const list = <PlaceList results={results} filters={filters} search={search} currentId={placeId} onReset={() => setSearchParams({})} onPickPoint={() => setPicking(filters)} onAnywhere={() => change({ ...filters, near: undefined })} />;
   const header = <ResultsHeader results={results} filters={filters} />;
 
   return (
-    <div className="relative h-full overflow-hidden md:flex">
+    <div className="relative h-full overflow-clip md:flex">
       <h1 className="sr-only">Places</h1>
-      {isDesktop && isList && !picking && (
-        <section aria-label="Results" className="z-10 flex w-104 shrink-0 flex-col border-r border-line bg-surface">
+      {/* Stays below the panel, so that going back finds it scrolled as it was. */}
+      {isDesktop && !(isList && picking) && (
+        <section aria-label="Results" inert={!isList} className="z-10 flex w-104 shrink-0 flex-col border-r border-line bg-surface">
           <div className="px-5 pb-1 pt-4">{bar}</div>
           {header}
-          <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
+          <div key={search} className="min-h-0 flex-1 overflow-y-auto">
+            {list}
+          </div>
         </section>
       )}
       {!isList && (
-        <section className="absolute inset-0 z-30 overflow-y-auto overscroll-contain bg-surface md:static md:z-10 md:w-104 md:shrink-0 md:border-r md:border-line">
+        <section key={pathname} className="absolute inset-0 z-30 overflow-y-auto overscroll-contain bg-surface md:right-auto md:w-104 md:border-r md:border-line">
           <Outlet />
         </section>
       )}
@@ -123,15 +127,15 @@ export function MapPage() {
         </button>
       </div>
 
-      {!isDesktop && isList && !picking && (
-        <>
+      {!isDesktop && !(isList && picking) && (
+        <div inert={!isList}>
           <div className={`absolute inset-x-0 top-0 z-10 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] ${sheetStop === 'full' ? 'bg-canvas' : ''}`}>
             {bar}
           </div>
-          <Sheet stop={sheetStop} onStop={setStop} header={header}>
+          <Sheet stop={sheetStop} onStop={setStop} header={header} contentKey={search}>
             {list}
           </Sheet>
-        </>
+        </div>
       )}
       {picking && (
         <div className="absolute inset-x-3 top-3 z-20 flex items-center gap-2 rounded-xl bg-inverse py-2 pl-4 pr-2 text-on-inverse shadow-float md:left-auto md:right-4 md:w-96">

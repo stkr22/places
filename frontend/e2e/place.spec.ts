@@ -16,7 +16,7 @@ test('add a place by looking it up', async ({ page, tag }) => {
   await page.getByRole('button', { name: 'Restaurant' }).click();
   await page.getByRole('button', { name: 'Add place' }).click();
   await expect(page.getByRole('heading', { name: `Osteria ${tag}`, level: 1 })).toBeVisible();
-  await expect(page.getByText('Testweg 1, 10178 Berlin')).toBeVisible();
+  await expect(page.getByRole('article').getByText('Testweg 1, 10178 Berlin')).toBeVisible();
   await expect(page.getByText('No visits yet')).toBeVisible();
 });
 
