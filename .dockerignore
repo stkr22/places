@@ -1,0 +1,23 @@
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+.Python
+env/
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.log
+.pytest_cache/
+.env
+.venv
+
+# Node: installed in-image by `npm ci`; never copy the host's copy or build output.
+**/node_modules
+frontend/dist

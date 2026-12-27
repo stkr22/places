@@ -1,0 +1,45 @@
+"""Request/response schemas for users and the /auth/me endpoints."""
+
+import uuid
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import StringConstraints
+from sqlmodel import SQLModel
+
+from places.models import AuthKind
+
+
+class UserRead(SQLModel):
+    """Public profile of the current user."""
+
+    id: uuid.UUID
+    email: str
+    display_name: str
+    created_at: datetime
+
+
+class AuthSessionRead(SQLModel):
+    """A signed-in browser or an API token."""
+
+    id: uuid.UUID
+    kind: AuthKind
+    label: str
+    created_at: datetime
+    last_used_at: datetime | None
+    expires_at: datetime
+    # The browser making this request.
+    current: bool
+
+
+class ApiTokenCreate(SQLModel):
+    """Request for a new API token."""
+
+    # Required: a list of anonymous tokens would leave you guessing which to revoke.
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class ApiTokenRead(SQLModel):
+    """A freshly minted API token. Shown once; the server keeps no copy."""
+
+    token: str
