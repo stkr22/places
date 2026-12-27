@@ -8,13 +8,21 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlmodel import text
+from starlette.routing import Route
 
 from places import auth
 from places.api import v1
 from places.config import get_settings
 from places.db import dispose_engine, get_engine
+from places.mcp_server import McpEndpoint
+from places.metrics import MetricsMiddleware
+from places.services.errors import ConflictError, InvalidRequestError, NotFoundError
+
+mcp_endpoint = McpEndpoint()
 
 
 @asynccontextmanager
@@ -22,7 +30,8 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     """Configure logging and release the database on shutdown."""
     logging.basicConfig(level=get_settings().LOG_LEVEL.upper())
     try:
-        yield
+        async with mcp_endpoint.run():
+            yield
     finally:
         await dispose_engine()
 
@@ -30,6 +39,25 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 app = FastAPI(title="Places", version="0.1.0", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(v1.router)
+app.router.routes.append(Route("/mcp", endpoint=mcp_endpoint, include_in_schema=False))
+app.add_middleware(MetricsMiddleware)
+
+_ERROR_STATUS: dict[type[Exception], int] = {NotFoundError: 404, ConflictError: 409, InvalidRequestError: 400}
+
+
+async def _service_error(_request: Request, error: Exception) -> JSONResponse:
+    """Give errors from the services the same shape as FastAPI's own."""
+    return JSONResponse({"detail": str(error)}, status_code=_ERROR_STATUS[type(error)])
+
+
+for _error in _ERROR_STATUS:
+    app.add_exception_handler(_error, _service_error)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics() -> Response:
+    """Prometheus metrics. Open for the scraper, so this path must not be routed publicly."""
+    return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 
 @app.get("/healthz", include_in_schema=False)

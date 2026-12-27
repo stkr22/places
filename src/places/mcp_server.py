@@ -1,0 +1,312 @@
+"""The MCP endpoint: the agent's view of the same data and search as the UI."""
+
+import functools
+import uuid
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from datetime import date
+from typing import Annotated
+
+from mcp.server import MCPServer
+from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import Field, ValidationError
+from sqlmodel.ext.asyncio.session import AsyncSession
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from places.auth.dependencies import bearer_token
+from places.auth.store import authenticate
+from places.db import get_session_factory
+from places.models import AuthKind
+from places.schemas.agent import (
+    AgentPlaceFields,
+    CollectionListing,
+    CollectionPlace,
+    FoundPlace,
+    FoundPlaces,
+    SavedPlace,
+    Vocabulary,
+)
+from places.schemas.collection import CollectionCreate, CollectionUpdate
+from places.schemas.lookup import Candidate
+from places.schemas.place import PlaceCreate, PlaceRead, PlaceUpdate
+from places.schemas.search import SearchParams
+from places.schemas.visit import VisitCreate, VisitLogged, VisitMatch, VisitUpdate
+from places.services import categories, collections, places, visits
+from places.services.catalog import Catalog, load_catalog
+from places.services.errors import ConflictError, InvalidRequestError, NotFoundError
+from places.services.geocode import GeocoderUnavailableError, get_geocoder
+from places.services.search import lookup_bias, search_places
+from places.services.text import clean_tags, fold
+
+INSTRUCTIONS = """\
+The user's favourite places (restaurants, museums, hikes and more) with every visit, rating and dish.
+"Liked" and "mine" refer to the user this connection belongs to.
+Tags may be in any language: look at list_categories_and_tags before filtering by or adding a tag.
+Never invent coordinates. Take them from lookup_address, from a map link or from the user.
+Name the travel time's credit (attribution) when you give travel times, and say when a time is rough or borderline.
+"""
+
+
+def _translate_errors[**P, R](tool: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+    """Turn expected errors into answers the agent can act on."""
+
+    @functools.wraps(tool)
+    async def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return await tool(*args, **kwargs)
+        except (NotFoundError, ConflictError, InvalidRequestError, GeocoderUnavailableError) as error:
+            raise ToolError(str(error)) from error
+        except ValidationError as error:
+            problems = (f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
+            raise ToolError("; ".join(problems)) from error
+
+    return wrapped
+
+
+@asynccontextmanager
+async def _session(ctx: Context) -> AsyncGenerator[tuple[AsyncSession, uuid.UUID]]:
+    """Open a database session for the user that the token belongs to."""
+    request = ctx.request_context.request
+    if not isinstance(request, Request):
+        raise ToolError("This server only works over HTTP")
+    async with get_session_factory()() as session:
+        yield session, request.state.user_id
+
+
+def build_mcp() -> MCPServer:  # noqa: PLR0915 - a list of tools
+    """Create the MCP server."""
+    mcp = MCPServer("places", instructions=INSTRUCTIONS)
+
+    @mcp.tool()
+    @_translate_errors
+    async def find_places(
+        ctx: Context, filters: SearchParams, limit: Annotated[int, Field(ge=1, le=100)] = 20
+    ) -> FoundPlaces:
+        """Search the user's places. One call combines all filters, for example Italian places they liked within 30
+        minutes by public transport of a named spot. Results include the last visit, ratings and liked dishes.
+        """  # noqa: D205
+        async with _session(ctx) as (session, user_id):
+            answer = await search_places(session, user_id, filters)
+        return FoundPlaces(
+            places=[FoundPlace.from_result(result) for result in answer.results[:limit]],
+            total=len(answer.results),
+            origin=answer.origin,
+            notes=answer.notes,
+            attribution=answer.attribution,
+        )
+
+    @mcp.tool()
+    @_translate_errors
+    async def get_place(ctx: Context, place_id: uuid.UUID) -> PlaceRead:
+        """Everything about one place: notes, visits with dishes and ratings, opening hours, links, reservation."""
+        async with _session(ctx) as (session, user_id):
+            catalog = await load_catalog(session, user_id)
+        return catalog.place_read(catalog.place(place_id))
+
+    @mcp.tool()
+    @_translate_errors
+    async def search_visits(  # noqa: PLR0913 - independent optional filters
+        ctx: Context,
+        *,
+        text: Annotated[str, Field(description="Words in the place's name, notes, dishes, remarks or people.")] = "",
+        dish: Annotated[str, Field(description="Part of a dish's name.")] = "",
+        companion: Annotated[str, Field(description="Who came along.")] = "",
+        place_id: uuid.UUID | None = None,
+        after: Annotated[date | None, Field(description="On or after this day.")] = None,
+        before: Annotated[date | None, Field(description="On or before this day.")] = None,
+        limit: Annotated[int, Field(ge=1, le=100)] = 20,
+    ) -> list[VisitMatch]:
+        """Find visits across all places, newest first. Answers questions such as where a dish was good."""
+        async with _session(ctx) as (session, user_id):
+            catalog = await load_catalog(session, user_id)
+        found = visits.find_visits(
+            catalog, text=text, dish=dish, companion=companion, place_id=place_id, after=after, before=before
+        )
+        return found[:limit]
+
+    @mcp.tool()
+    @_translate_errors
+    async def save_place(
+        ctx: Context,
+        place: AgentPlaceFields,
+        place_id: Annotated[uuid.UUID | None, Field(description="Give it to change a stored place.")] = None,
+        allow_similar: Annotated[bool, Field(description="Save although a similar place exists nearby.")] = False,
+    ) -> SavedPlace:
+        """Add a place, or change one; fields that are left out stay as they are. A new place needs name, lat, lon and
+        category. Take coordinates only from lookup_address, a map link or the user, and never make them up.
+        """  # noqa: D205
+        async with _session(ctx) as (session, user_id):
+            catalog = await load_catalog(session, user_id)
+            values = _place_values(catalog, place, place_id)
+            if place_id is None:
+                data = PlaceCreate.model_validate(values)
+                similar = places.find_similar(catalog, data.name, data.lat, data.lon)
+                if similar and not allow_similar:
+                    return SavedPlace(saved=False, similar=similar)
+                place_id = (await places.create_place(session, data)).id
+            else:
+                await places.update_place(session, place_id, PlaceUpdate.model_validate(values))
+            catalog = await load_catalog(session, user_id)
+        return SavedPlace(saved=True, place=catalog.place_read(catalog.place(place_id)))
+
+    @mcp.tool()
+    @_translate_errors
+    async def log_visit(
+        ctx: Context,
+        place_id: uuid.UUID,
+        visit: VisitCreate,
+        visit_id: Annotated[uuid.UUID | None, Field(description="Give it to correct an earlier visit.")] = None,
+    ) -> VisitLogged:
+        """Log a visit with notes, dishes, companions and the user's own rating. Only the place is required; without
+        visited_on it was today, and null means that the date is unknown. If that day already has a visit, the details
+        are added to it (merged: true) unless separate is set. With visit_id, given fields replace the stored ones.
+        """  # noqa: D205
+        async with _session(ctx) as (session, user_id):
+            merged = False
+            if visit_id is None:
+                stored, merged = await visits.log_visit(session, user_id, place_id, visit)
+            else:
+                if (await visits.get_visit(session, visit_id)).place_id != place_id:
+                    raise InvalidRequestError("This visit belongs to another place")
+                changes = VisitUpdate(**visit.model_dump(exclude_unset=True, exclude={"separate"}))
+                stored = await visits.update_visit(session, user_id, visit_id, changes)
+            catalog = await load_catalog(session, user_id)
+        entry = next(entry for entry in catalog.place(place_id).visits if entry.visit.id == stored.id)
+        return VisitLogged(**catalog.visit_read(entry).model_dump(), merged=merged)
+
+    @mcp.tool()
+    @_translate_errors
+    async def lookup_address(
+        ctx: Context, text: Annotated[str, Field(min_length=2, max_length=200, description="Name or address.")]
+    ) -> list[Candidate]:
+        """Coordinates for an address or the name of a business, best match first. Ask the user if it is unclear."""
+        async with _session(ctx) as (session, user_id):
+            near = lookup_bias(await load_catalog(session, user_id))
+        return await get_geocoder().lookup(text, near=near)
+
+    @mcp.tool()
+    @_translate_errors
+    async def list_categories_and_tags(ctx: Context) -> Vocabulary:
+        """Categories and tags in use, with the number of places in each."""
+        async with _session(ctx) as (session, user_id):
+            catalog = await load_catalog(session, user_id)
+        return Vocabulary(
+            categories={c.name: c.place_count for c in categories.list_categories(catalog)},
+            tags={tag.name: tag.place_count for tag in categories.list_tags(catalog)},
+        )
+
+    @mcp.tool()
+    @_translate_errors
+    async def list_collections(ctx: Context) -> list[CollectionListing]:
+        """List the user's named collections with their places in order."""
+        async with _session(ctx) as (session, user_id):
+            catalog = await load_catalog(session, user_id)
+        return [_listing(catalog, collection.id) for collection in catalog.collections]
+
+    @mcp.tool()
+    @_translate_errors
+    async def save_collection(  # noqa: PLR0913 - independent optional changes
+        ctx: Context,
+        *,
+        name: Annotated[str, Field(description="Name of an existing collection, or of the one to create.")],
+        new_name: str | None = None,
+        description: str | None = None,
+        add_place_ids: Annotated[list[uuid.UUID], Field(description="Places to append.")] = [],  # noqa: B006
+        remove_place_ids: list[uuid.UUID] = [],  # noqa: B006
+        place_ids: Annotated[
+            list[uuid.UUID] | None, Field(description="All places in their new order; replaces the present content.")
+        ] = None,
+    ) -> CollectionListing:
+        """Create or change a collection: rename it, or add, remove and reorder places. The places are never deleted."""
+        async with _session(ctx) as (session, user_id):
+            catalog = await load_catalog(session, user_id)
+            existing = next((c.id for c in catalog.collections if fold(c.name) == fold(name)), None)
+            current = catalog.collection_places.get(existing, []) if existing else []
+            wanted = [*(current if place_ids is None else place_ids), *add_place_ids]
+            wanted = [place_id for place_id in wanted if place_id not in remove_place_ids]
+            for place_id in wanted:
+                catalog.place(place_id)  # Fails before anything is stored.
+            if existing is None:
+                data = CollectionCreate(name=new_name or name, description=description or "")
+                existing = (await collections.create_collection(session, data)).id
+            else:
+                changes = {"name": new_name, "description": description}
+                update = CollectionUpdate.model_validate({k: v for k, v in changes.items() if v is not None})
+                await collections.update_collection(session, existing, update)
+            await collections.set_places(session, existing, wanted)
+            catalog = await load_catalog(session, user_id)
+        return _listing(catalog, existing)
+
+    return mcp
+
+
+def _place_values(catalog: Catalog, place: AgentPlaceFields, place_id: uuid.UUID | None) -> dict[str, object]:
+    """Translate the agent's fields, with a category name and tags to add, into those of the API."""
+    values = place.model_dump(exclude_unset=True, exclude={"category", "add_tags"})
+    if place.category:
+        by_name = {fold(category.name): category.id for category in catalog.categories}
+        if fold(place.category) not in by_name:
+            names = ", ".join(category.name for category in catalog.categories)
+            raise InvalidRequestError(f'There is no category "{place.category}". Existing ones: {names}.')
+        values["category_id"] = by_name[fold(place.category)]
+    if place.add_tags:
+        present = catalog.place(place_id).place.tags if place_id else []
+        values["tags"] = clean_tags([*(place.tags if "tags" in values else present), *place.add_tags])
+    return values
+
+
+def _listing(catalog: Catalog, collection_id: uuid.UUID) -> CollectionListing:
+    collection = collections.read_collection(catalog, collection_id)
+    return CollectionListing(
+        id=collection.id,
+        name=collection.name,
+        description=collection.description,
+        places=[CollectionPlace(id=place.id, name=place.name) for place in collection.places],
+    )
+
+
+class McpEndpoint:
+    """Serves the MCP app behind the check of the API token.
+
+    Only bearer tokens count here. A browser attaches its cookie by itself, so accepting that would let any
+    website the user visits call the tools.
+    """
+
+    def __init__(self) -> None:
+        """Start without an app; it exists only while ``run`` is active."""
+        self._app: ASGIApp | None = None
+
+    @asynccontextmanager
+    async def run(self) -> AsyncGenerator[None]:
+        """Serve requests until the context ends. The SDK allows this once per server, hence a new one."""
+        mcp = build_mcp()
+        self._app = mcp.streamable_http_app(
+            stateless_http=True,
+            json_response=True,
+            # The token is the boundary, not the Host header, which differs per deployment.
+            transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+        )
+        try:
+            async with mcp.session_manager.run():
+                yield
+        finally:
+            self._app = None
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Answer one request."""
+        if self._app is None:
+            await JSONResponse({"error": "not ready"}, status_code=503)(scope, receive, send)
+            return
+        token = bearer_token(Request(scope))
+        async with get_session_factory()() as session:
+            credential = await authenticate(session, token, AuthKind.API) if token else None
+        if credential is None:
+            headers = {"WWW-Authenticate": "Bearer"}
+            await JSONResponse({"error": "unauthorized"}, status_code=401, headers=headers)(scope, receive, send)
+            return
+        state = {**scope.get("state", {}), "user_id": credential.user_id}
+        await self._app({**scope, "state": state}, receive, send)

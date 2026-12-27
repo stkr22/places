@@ -6,7 +6,9 @@ session cookie, so the whole auth dependency chain is exercised.
 """
 
 import os
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from pathlib import Path
+from typing import Any
 
 # Configuration must exist before places modules read it.
 os.environ.setdefault("SESSION_SECRET_KEY", "test-secret-key-for-sessions-0123456789")
@@ -26,10 +28,16 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from places.auth.dependencies import CSRF_HEADER
 from places.auth.session import SESSION_COOKIE_NAME
-from places.auth.store import issue_browser_session
+from places.auth.store import issue_api_token, issue_browser_session
+from places.config import get_settings
 from places.db import get_db
 from places.main import app
-from places.models import User
+from places.models import Category, User
+from places.schemas.lookup import Candidate
+from places.services import geocode
+from places.services.geocode import GeocoderUnavailableError
+
+type AddPlace = Callable[..., Awaitable[dict[str, Any]]]
 
 
 @pytest.fixture
@@ -97,3 +105,81 @@ async def anon_client(session: AsyncSession) -> AsyncGenerator[httpx.AsyncClient
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as api_client:
         yield api_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def other_user(session: AsyncSession) -> User:
+    """A second person with access to the same places."""
+    person = User(oidc_sub="oidc|anna", email="anna@example.com", display_name="Anna")
+    session.add(person)
+    await session.commit()
+    return person
+
+
+@pytest.fixture
+async def other_client(
+    client: httpx.AsyncClient, session: AsyncSession, other_user: User
+) -> AsyncGenerator[httpx.AsyncClient]:
+    """API client of the second person; depends on ``client`` for the database override."""
+    headers = {"Authorization": f"Bearer {await issue_api_token(session, other_user.id, 'other')}"}
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=headers) as api_client:
+        yield api_client
+
+
+@pytest.fixture
+async def categories(session: AsyncSession) -> dict[str, str]:
+    """Ids of some categories by name; the migration that creates them does not run in tests."""
+    names = ("Restaurant", "Museum", "Hike", "Other")
+    rows = [Category(name=name, icon="map-pin", color="#112233") for name in names]
+    session.add_all(rows)
+    await session.commit()
+    return {row.name: str(row.id) for row in rows}
+
+
+@pytest.fixture
+def add_place(client: httpx.AsyncClient, categories: dict[str, str]) -> AddPlace:
+    """Create a place through the API and return it."""
+
+    async def _add(name: str = "Trattoria", category: str = "Restaurant", **fields: Any) -> dict[str, Any]:
+        body = {"name": name, "lat": 52.55, "lon": 13.39, "category_id": categories[category], **fields}
+        response = await client.post("/api/v1/places", json=body)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return _add
+
+
+@pytest.fixture(autouse=True)
+def photo_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep photo files out of the working directory."""
+    monkeypatch.setattr(get_settings(), "PHOTO_DIR", str(tmp_path / "photos"))
+    return tmp_path / "photos"
+
+
+class FakeGeocoder:
+    """Knows a few names and records the questions."""
+
+    def __init__(self) -> None:
+        self.known = {
+            "marktplatz": [
+                Candidate(name="Marktplatz", address="10178 Berlin", lat=52.5522, lon=13.3939, timezone=""),
+                Candidate(name="Marktplatz", address="04109 Leipzig", lat=51.3406, lon=12.3747, timezone=""),
+            ]
+        }
+        self.near: list[tuple[float, float] | None] = []
+        self.down = False
+
+    async def lookup(self, text: str, near: tuple[float, float] | None = None) -> list[Candidate]:
+        self.near.append(near)
+        if self.down:
+            raise GeocoderUnavailableError("The address lookup doesn't answer right now")
+        return self.known.get(text.casefold(), [])
+
+
+@pytest.fixture(autouse=True)
+def geocoder(monkeypatch: pytest.MonkeyPatch) -> FakeGeocoder:
+    """No test asks the real address lookup."""
+    fake = FakeGeocoder()
+    monkeypatch.setattr(geocode, "_geocoder", fake)
+    return fake

@@ -1,0 +1,136 @@
+"""Schemas for places."""
+
+import uuid
+from datetime import date, datetime
+from typing import Annotated
+from zoneinfo import available_timezones
+
+from pydantic import AfterValidator, BaseModel, Field
+
+from places.schemas.category import CategoryRef
+from places.schemas.common import (
+    Latitude,
+    Longitude,
+    LongText,
+    MapLinks,
+    Name,
+    OpeningHours,
+    Schema,
+    ShortText,
+    Tags,
+    WebAddress,
+)
+from places.schemas.visit import VisitRead
+
+
+def _known_timezone(value: str) -> str:
+    if value and value not in available_timezones():
+        raise ValueError("unknown time zone")
+    return value
+
+
+Timezone = Annotated[str, AfterValidator(_known_timezone)]
+
+
+class PlaceFields(Schema):
+    """What can be set on a place, apart from its category; fields left out stay."""
+
+    name: Name = ""
+    lat: Latitude = 0
+    lon: Longitude = 0
+    address: ShortText = ""
+    tags: Tags = Field(default=[])
+    notes: LongText = ""
+    website: WebAddress = ""
+    phone: Annotated[str, Field(max_length=50, pattern=r"^[0-9+()/.\-\s]*$")] = ""
+    opening_hours: OpeningHours | None = None
+    opening_hours_note: ShortText = ""
+    # Empty means the default of this server.
+    timezone: Timezone = ""
+    reservation_url: WebAddress = ""
+    reservation_hint: ShortText = ""
+    google_place_id: Annotated[str, Field(max_length=300, pattern=r"^[\w-]*$")] = ""
+
+
+class PlaceUpdate(PlaceFields):
+    """Changes to a place; fields left out stay."""
+
+    category_id: uuid.UUID = uuid.UUID(int=0)
+
+
+class PlaceCreate(PlaceUpdate):
+    """A new place."""
+
+    name: Name
+    lat: Latitude
+    lon: Longitude
+    category_id: uuid.UUID
+
+
+class PlaceSummary(BaseModel):
+    """What lists and the map show about a place."""
+
+    id: uuid.UUID
+    name: str
+    lat: float
+    lon: float
+    address: str
+    category: CategoryRef
+    tags: list[str]
+    rating_average: float | None = Field(description="Mean of all ratings by everyone.")
+    rating_last: float | None = Field(description="Mean of the ratings on the newest rated visit.")
+    rating_mine: int | None = Field(description="The current user's rating on their newest rated visit.")
+    rating_count: int
+    liked: bool = Field(description="Whether the current user liked it, going by rating_mine.")
+    visit_count: int
+    last_visit: date | None = Field(description="Null if never visited or if no visit has a date.")
+    liked_dishes: list[str]
+    cover_photo_id: uuid.UUID | None
+    open_now: bool | None = Field(description="Null if the opening hours are unknown.")
+    links: MapLinks
+
+
+class PhotoRead(BaseModel):
+    """A photo. The files are at /api/v1/photos/{id}/image and /thumbnail."""
+
+    id: uuid.UUID
+    place_id: uuid.UUID
+    visit_id: uuid.UUID | None
+    caption: str
+    is_cover: bool
+    width: int
+    height: int
+
+
+class CollectionRef(BaseModel):
+    """What a place shows about a collection it is in."""
+
+    id: uuid.UUID
+    name: str
+
+
+class PlaceRead(PlaceSummary):
+    """Everything about a place."""
+
+    notes: str
+    website: str
+    phone: str
+    opening_hours: OpeningHours | None
+    opening_hours_note: str
+    timezone: str
+    reservation_url: str
+    reservation_hint: str
+    google_place_id: str
+    created_at: datetime
+    visits: list[VisitRead]
+    photos: list[PhotoRead]
+    collections: list[CollectionRef]
+
+
+class SimilarPlace(BaseModel):
+    """A stored place that a new one might duplicate."""
+
+    id: uuid.UUID
+    name: str
+    address: str
+    distance_m: int

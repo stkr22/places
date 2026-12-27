@@ -1,0 +1,137 @@
+"""Uploading and arranging photos."""
+
+import asyncio
+import io
+import uuid
+import warnings
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+from sqlmodel import col, select, update
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from places.models import Photo
+from places.schemas.photo import PhotoUpdate
+from places.services import photo_files
+from places.services.errors import InvalidRequestError, NotFoundError
+from places.services.places import get_place
+from places.services.visits import get_visit
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_EDGE = 2048
+THUMBNAIL_EDGE = 480
+# Current phones reach 50 megapixels. A small file can claim far more and exhaust the memory.
+_MAX_PIXELS = 110_000_000
+_FORMATS = ("JPEG", "PNG", "WEBP")
+
+
+async def add_photo(
+    session: AsyncSession, place_id: uuid.UUID, content: bytes, *, visit_id: uuid.UUID | None = None, caption: str = ""
+) -> Photo:
+    """Store a photo. The first one of a place becomes its cover."""
+    await get_place(session, place_id)
+    await _require_visit_of(session, visit_id, place_id)
+    photo_id = uuid.uuid4()
+    width, height = await asyncio.to_thread(_write, photo_id, content)
+    has_cover = (await session.exec(select(Photo.id).where(Photo.place_id == place_id, Photo.is_cover))).first()
+    photo = Photo(
+        id=photo_id,
+        place_id=place_id,
+        visit_id=visit_id,
+        caption=caption,
+        is_cover=has_cover is None,
+        width=width,
+        height=height,
+    )
+    session.add(photo)
+    try:
+        await session.commit()
+    except Exception:
+        await photo_files.remove([photo_id])
+        raise
+    return photo
+
+
+async def update_photo(session: AsyncSession, photo_id: uuid.UUID, data: PhotoUpdate) -> Photo:
+    """Change caption or visit, or make it the cover."""
+    photo = await get_photo(session, photo_id)
+    changes = data.model_dump(exclude_unset=True)
+    if "visit_id" in changes:
+        await _require_visit_of(session, changes["visit_id"], photo.place_id)
+    if changes.pop("is_cover", False):
+        others = update(Photo).where(col(Photo.place_id) == photo.place_id).values(is_cover=False)
+        await session.exec(others)
+        photo.is_cover = True
+    photo.sqlmodel_update(changes)
+    session.add(photo)
+    await session.commit()
+    return photo
+
+
+async def delete_photo(session: AsyncSession, photo_id: uuid.UUID) -> None:
+    """Delete a photo; the oldest remaining one takes over as cover."""
+    photo = await get_photo(session, photo_id)
+    await session.delete(photo)
+    await session.flush()
+    if photo.is_cover:
+        remaining = select(Photo).where(Photo.place_id == photo.place_id).order_by(col(Photo.created_at))
+        successor = (await session.exec(remaining)).first()
+        if successor is not None:
+            successor.is_cover = True
+            session.add(successor)
+    await session.commit()
+    await photo_files.remove([photo_id])
+
+
+async def get_photo(session: AsyncSession, photo_id: uuid.UUID) -> Photo:
+    """Return a photo, or raise NotFoundError."""
+    photo = await session.get(Photo, photo_id)
+    if photo is None:
+        raise NotFoundError("Photo not found")
+    return photo
+
+
+async def _require_visit_of(session: AsyncSession, visit_id: uuid.UUID | None, place_id: uuid.UUID) -> None:
+    if visit_id is not None and (await get_visit(session, visit_id)).place_id != place_id:
+        raise InvalidRequestError("This visit belongs to another place")
+
+
+def _write(photo_id: uuid.UUID, content: bytes) -> tuple[int, int]:
+    """Scale the image down and write both versions; return the size of the larger one.
+
+    Saving afresh, without passing any metadata on, is what removes the GPS position.
+    """
+    try:
+        with warnings.catch_warnings():
+            # Pillow only warns between one and two times its limit; ours is checked below.
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            image = Image.open(io.BytesIO(content), formats=_FORMATS)
+        if image.width * image.height > _MAX_PIXELS:
+            raise InvalidRequestError("This image has too many pixels")
+        # Decodes large JPEGs at a reduced size, which saves most of the time and memory.
+        image.draft("RGB", (MAX_EDGE, MAX_EDGE))
+        image = ImageOps.exif_transpose(image)
+        profile = image.info.get("icc_profile")
+        image.thumbnail((MAX_EDGE, MAX_EDGE), Image.Resampling.LANCZOS)
+        image = _on_white(image)
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError) as error:
+        if isinstance(error, InvalidRequestError):
+            raise
+        raise InvalidRequestError("Only JPEG, PNG and WebP images are supported") from error
+    path = photo_files.image_path(photo_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Without its colour profile, a photo from an iPhone would look dull.
+    image.save(path, "JPEG", quality=85, optimize=True, progressive=True, icc_profile=profile)
+    small = image.copy()
+    small.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE), Image.Resampling.LANCZOS)
+    small.save(photo_files.thumbnail_path(photo_id), "JPEG", quality=80, optimize=True, icc_profile=profile)
+    return image.size
+
+
+def _on_white(image: Image.Image) -> Image.Image:
+    """JPEG has no transparency, which would otherwise turn black."""
+    if image.mode == "RGB":
+        return image
+    rgba = image.convert("RGBA")
+    background = Image.new("RGB", rgba.size, "white")
+    background.paste(rgba, mask=rgba.getchannel("A"))
+    return background

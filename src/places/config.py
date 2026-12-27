@@ -8,8 +8,9 @@ image runs everywhere.
 import os
 from functools import lru_cache
 from typing import Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Zitadel is only consulted at login, so this bounds how long an account removed
@@ -57,7 +58,36 @@ class Settings(BaseSettings):
     # the Vite dev server instead); the production image sets it to /app/static.
     STATIC_DIR: str = ""
 
+    # Where uploaded photos are stored. Belongs on the same volume, and in the same
+    # backup, as the database.
+    PHOTO_DIR: str = "./photos"
+
+    # Own rating from which a place counts as "liked".
+    LIKED_THRESHOLD: int = Field(default=4, ge=1, le=5)
+    # For places whose address lookup gave no time zone, and for times without an offset.
+    DEFAULT_TIMEZONE: str = "Europe/Berlin"
+
+    # MCP endpoint of travel-time-mcp, e.g. http://travel-time-mcp:8000/mcp. Empty means
+    # that "nearby" only gives rough times estimated from the distance.
+    TRAVEL_TIME_URL: str = ""
+    TRAVEL_TIME_TOKEN: SecretStr = SecretStr("")
+    # The first public transport search from a new spot needs four requests in a row there.
+    TRAVEL_TIME_TIMEOUT_SECONDS: float = Field(default=20, gt=0)
+
+    # Address lookup. Its usage policy asks for a way to reach the operator in the User-Agent.
+    GEOCODER_URL: str = "https://api.transitous.org/api/v1/geocode"
+    GEOCODER_CONTACT: str = "https://github.com/stkr22/places"
+
     LOG_LEVEL: str = "INFO"
+
+    @field_validator("DEFAULT_TIMEZONE")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError(f"unknown time zone: {value}") from error
+        return value
 
     @model_validator(mode="after")
     def _dev_bypass_stays_local(self) -> Self:

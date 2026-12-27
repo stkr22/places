@@ -24,7 +24,7 @@ CSRF_HEADER = "X-Requested-With"
 _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
-def _bearer_token(request: Request) -> str | None:
+def bearer_token(request: Request) -> str | None:
     """Extract the token from an `Authorization: Bearer <token>` header, if present."""
     header = request.headers.get("Authorization", "")
     return header.removeprefix("Bearer ") if header.startswith("Bearer ") else None
@@ -33,7 +33,7 @@ def _bearer_token(request: Request) -> str | None:
 async def get_auth_session(request: Request, session: SessionDep) -> AuthSession:
     """Resolve the session cookie or Bearer API token to its live record; 401 when absent, invalid or revoked."""
     cookie = request.cookies.get(SESSION_COOKIE_NAME)
-    token = cookie or _bearer_token(request)
+    token = cookie or bearer_token(request)
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     if cookie and request.method in _UNSAFE_METHODS and CSRF_HEADER not in request.headers:

@@ -168,3 +168,7 @@ openapi.json
 frontend/e2e/.auth/
 frontend/test-results/
 frontend/playwright-report/
+
+# Uploaded photos (PHOTO_DIR)
+/photos/
+/photos-e2e/

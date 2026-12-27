@@ -1,0 +1,240 @@
+"""Filters and travel times of the search, over the API."""
+
+import asyncio
+from typing import Any
+
+import httpx
+import pytest
+
+from places.config import get_settings
+from places.services.travel import TravelClient
+from tests.conftest import AddPlace, FakeGeocoder
+
+ORIGIN = {"lat": 52.5522, "lon": 13.3939}
+
+
+async def names(client: httpx.AsyncClient, **params: Any) -> list[str]:
+    response = await client.get("/api/v1/places", params=params)
+    assert response.status_code == 200, response.text
+    return [place["name"] for place in response.json()["results"]]
+
+
+@pytest.fixture
+async def stored(client: httpx.AsyncClient, add_place: AddPlace) -> dict[str, dict[str, Any]]:
+    """A handful of places that differ in what the filters look at."""
+    evening = {day: [{"open": "18:00", "close": "02:00"}] for day in ("fri", "sat")}
+    places = [
+        await add_place("Trattoria", tags=["italian", "summer"], lat=52.56, lon=13.4, opening_hours=evening),
+        await add_place("Osteria", tags=["italian"], lat=52.57, lon=13.42),
+        await add_place("Kunsthalle", "Museum", tags=["art"], lat=52.555, lon=13.402, notes="Café im Erdgeschoß"),
+        await add_place("Harz", "Hike", lat=51.8, lon=10.6),
+    ]
+    by_name = {place["name"]: place for place in places}
+    visits = {
+        "Trattoria": {
+            "visited_on": "2026-06-01",
+            "my_rating": 5,
+            "dishes": [{"name": "Vitello tonnato", "liked": True}, {"name": "Crème brûlée"}],
+        },
+        "Osteria": {"visited_on": "2026-03-01", "my_rating": 2},
+        "Kunsthalle": {"visited_on": "2026-08-01", "notes": "Great Friedrich exhibition"},
+    }
+    for name, body in visits.items():
+        await client.post(f"/api/v1/places/{by_name[name]['id']}/visits", json=body)
+    return by_name
+
+
+@pytest.mark.usefixtures("stored")
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({"text": "vitello"}, {"Trattoria"}),
+        ({"text": "CREME BRULEE"}, {"Trattoria"}),
+        ({"text": "cafe erdgeschoss"}, {"Kunsthalle"}),
+        ({"text": "friedrich kunsthalle"}, {"Kunsthalle"}),
+        ({"text": "vitello friedrich"}, set()),
+        ({"category": "museum"}, {"Kunsthalle"}),
+        ({"category": ["Museum", "Hike"]}, {"Kunsthalle", "Harz"}),
+        ({"tags": "Italian"}, {"Trattoria", "Osteria"}),
+        ({"tags": ["italian", "summer"]}, {"Trattoria"}),
+        ({"min_rating": 3}, {"Trattoria"}),
+        ({"liked": True}, {"Trattoria"}),
+        ({"visited": False}, {"Harz"}),
+        ({"last_visit_before": "2026-06-01"}, {"Osteria"}),
+        ({"last_visit_after": "2026-06-01"}, {"Kunsthalle"}),
+        ({"open_at": "2026-07-04T01:00"}, {"Trattoria"}),
+        ({"open_at": "2026-07-04T01:00", "include_unknown_hours": True, "tags": "italian"}, {"Trattoria", "Osteria"}),
+        ({"open_at": "2026-07-04T12:00"}, set()),
+        ({**ORIGIN, "radius_m": 2000}, {"Trattoria", "Kunsthalle"}),
+        ({**ORIGIN, "radius_m": 2000, "liked": True}, {"Trattoria"}),
+    ],
+)
+async def test_filters(client: httpx.AsyncClient, params: dict[str, Any], expected: set[str]) -> None:
+    assert set(await names(client, **params)) == expected
+
+
+@pytest.mark.usefixtures("stored")
+async def test_orders(client: httpx.AsyncClient) -> None:
+    assert await names(client, sort="name") == ["Harz", "Kunsthalle", "Osteria", "Trattoria"]
+    assert (await names(client, sort="rating"))[:2] == ["Trattoria", "Osteria"]
+    assert await names(client, **ORIGIN) == ["Kunsthalle", "Trattoria", "Osteria", "Harz"]
+
+
+@pytest.mark.usefixtures("stored")
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"lat": 53},
+        {"radius_m": 100},
+        {"mode": "walk", **ORIGIN},
+        {"mode": "transit", "max_minutes": 61, **ORIGIN},
+        {"mode": "bike", "max_minutes": 121, **ORIGIN},
+        {"sort": "collection"},
+    ],
+)
+async def test_impossible_questions_are_refused(client: httpx.AsyncClient, params: dict[str, Any]) -> None:
+    assert (await client.get("/api/v1/places", params=params)).status_code == 422
+
+
+@pytest.mark.usefixtures("stored")
+async def test_unknown_names_are_explained(client: httpx.AsyncClient) -> None:
+    category = await client.get("/api/v1/places", params={"category": "Pub"})
+    assert category.status_code == 400
+    assert "Restaurant" in category.json()["detail"]
+    tags = (await client.get("/api/v1/places", params={"tags": "italienisch"})).json()
+    assert tags["results"] == []
+    assert "italian" in tags["notes"][0]
+
+
+@pytest.mark.usefixtures("stored")
+async def test_origin_by_name(client: httpx.AsyncClient, geocoder: FakeGeocoder) -> None:
+    params = {"origin": "Marktplatz", "radius_m": 1200}
+    answer = (await client.get("/api/v1/places", params=params)).json()
+    assert [place["name"] for place in answer["results"]] == ["Kunsthalle", "Trattoria"]
+    assert answer["origin"]["name"] == "Marktplatz, 10178 Berlin"
+    assert answer["origin"]["alternatives"] == ["Marktplatz, 04109 Leipzig"]
+    # The user's own places decide which city is meant.
+    assert geocoder.near[0] == pytest.approx((52.5575, 13.411), abs=0.01)
+    assert (await client.get("/api/v1/places", params={**params, "origin": "Atlantis"})).status_code == 400
+    geocoder.down = True
+    assert (await client.get("/api/v1/places", params=params)).status_code == 400
+
+
+class FakeTravelServer:
+    """Answers like travel-time-mcp."""
+
+    def __init__(self) -> None:
+        self.minutes: dict[str, int] = {}
+        self.basis = "fresh"
+        self.borderline: set[str] = set()
+        self.unknown: set[str] = set()
+        self.calls: list[dict[str, Any]] = []
+        self.reply: object = None
+        self.delay = 0.0
+
+    async def call(self, _tool: str, arguments: dict[str, Any]) -> object:
+        self.calls.append(arguments)
+        await asyncio.sleep(self.delay)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        if self.reply is not None:
+            return self.reply
+        ids = [destination["id"] for destination in arguments["destinations"]]
+        return {
+            "mode": arguments["mode"],
+            "max_minutes": arguments["max_minutes"],
+            "results": [
+                {"id": i, "minutes": self.minutes[i], "basis": self.basis, "borderline": i in self.borderline,
+                 "distance_m": 1, "name": None, "search_offset_m": None}
+                for i in ids if i in self.minutes
+            ],
+            "not_reachable_count": 0,
+            "not_reachable": [i for i in ids if i not in self.minutes and i not in self.unknown],
+            "unknown": [i for i in ids if i in self.unknown],
+            "notes": [],
+            "attribution": "Routing by Transitous",
+        }  # fmt: skip
+
+
+@pytest.fixture
+def travel(monkeypatch: pytest.MonkeyPatch) -> FakeTravelServer:
+    server = FakeTravelServer()
+    monkeypatch.setattr(get_settings(), "TRAVEL_TIME_URL", "http://travel.test/mcp")
+    monkeypatch.setattr(TravelClient, "_call", staticmethod(server.call))
+    return server
+
+
+TRANSIT = {**ORIGIN, "mode": "transit", "max_minutes": 30}
+
+
+async def test_travel_times(
+    client: httpx.AsyncClient, stored: dict[str, dict[str, Any]], travel: FakeTravelServer
+) -> None:
+    ids = {name: place["id"] for name, place in stored.items()}
+    travel.minutes = {ids["Trattoria"]: 22, ids["Kunsthalle"]: 9, ids["Osteria"]: 33}
+    travel.borderline = {ids["Osteria"]}
+    answer = (await client.get("/api/v1/places", params={**TRANSIT, "include_outside": True})).json()
+    assert [(p["name"], p["travel"]["minutes"], p["travel"]["borderline"]) for p in answer["results"]] == [
+        ("Kunsthalle", 9, False),
+        ("Trattoria", 22, False),
+        ("Osteria", 33, True),
+    ]
+    assert [(p["name"], p["travel"], p["within_minutes"]) for p in answer["outside"]] == [("Harz", None, False)]
+    assert answer["attribution"] == "Routing by Transitous"
+    assert (await client.get("/api/v1/places", params=TRANSIT)).json()["outside"] == []
+
+
+async def test_other_filters_come_first(
+    client: httpx.AsyncClient, stored: dict[str, dict[str, Any]], travel: FakeTravelServer
+) -> None:
+    await names(client, **TRANSIT, liked=True, tags="italian", open_at="2026-07-04T01:00")
+    (call,) = travel.calls
+    assert [destination["id"] for destination in call["destinations"]] == [stored["Trattoria"]["id"]]
+    assert call["departure"] == "2026-07-04T01:00:00+02:00"
+
+
+async def test_radius_or_minutes(
+    client: httpx.AsyncClient, stored: dict[str, dict[str, Any]], travel: FakeTravelServer
+) -> None:
+    travel.minutes = {stored["Osteria"]["id"]: 12}
+    answer = (await client.get("/api/v1/places", params={**TRANSIT, "radius_m": 1200})).json()
+    found = {p["name"]: (p["within_radius"], p["within_minutes"]) for p in answer["results"]}
+    assert found == {"Osteria": (False, True), "Trattoria": (True, False), "Kunsthalle": (True, False)}
+    assert answer["results"][0]["name"] == "Osteria"
+
+
+async def test_unknown_places_are_estimated(
+    client: httpx.AsyncClient, stored: dict[str, dict[str, Any]], travel: FakeTravelServer
+) -> None:
+    travel.unknown = {place["id"] for place in stored.values()}
+    answer = (await client.get("/api/v1/places", params=TRANSIT)).json()
+    assert {p["name"] for p in answer["results"]} == {"Trattoria", "Osteria", "Kunsthalle"}
+    assert all(p["travel"]["rough"] for p in answer["results"])
+
+
+@pytest.mark.usefixtures("stored")
+@pytest.mark.parametrize(
+    "reply", [OSError("down"), "nonsense", {"results": [{"id": "x"}]}, [], ExceptionGroup("g", [OSError()])]
+)
+async def test_broken_travel_server_gives_rough_times(
+    client: httpx.AsyncClient, travel: FakeTravelServer, reply: object
+) -> None:
+    travel.reply = reply
+    answer = (await client.get("/api/v1/places", params=TRANSIT)).json()
+    assert len(answer["results"]) == 3
+    assert all(p["travel"]["rough"] for p in answer["results"])
+    assert "rough" in answer["notes"][0]
+
+
+@pytest.mark.usefixtures("stored")
+async def test_slow_travel_server(
+    client: httpx.AsyncClient, travel: FakeTravelServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    travel.delay = 5
+    monkeypatch.setattr(get_settings(), "TRAVEL_TIME_TIMEOUT_SECONDS", 0.05)
+    answer = (await client.get("/api/v1/places", params=TRANSIT)).json()
+    assert len(answer["results"]) == 3
+    travel.calls.clear()
+    instant = (await client.get("/api/v1/places", params={**TRANSIT, "routed": False})).json()
+    assert len(instant["results"]) == 3
+    assert travel.calls == []
