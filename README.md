@@ -1,7 +1,18 @@
 # Places
 
 A self-hosted places app: a FastAPI + SQLite backend that also serves the React UI, with sign-in through Zitadel (OIDC).
-Sign-in and the app shell are in place; there are no place features yet.
+
+It keeps your favourite places with notes, photos, ratings and a log of visits, on a map and in a list:
+
+- **Find:** search across names, notes and dishes; filter by category, tag, rating, liked, wishlist or open now; or ask
+  what you can reach in 20 minutes on foot, by bike, public transport or car.
+- **Remember:** log a visit in seconds, with or without a rating. Everyone who signs in shares the same places, and each
+  person rates for themselves.
+- **Share:** send a place or a whole collection as text with Google Maps and Apple Maps links. Friends need neither this
+  app nor an account, and ratings, visits and photos are never included.
+- **Navigate:** one tap opens directions in Google Maps.
+- **Agents:** an MCP server at `/mcp`, with tokens created under Settings.
+- **Import and export:** starred places, reviews and saved lists from Google Takeout; JSON and GeoJSON out.
 
 ## Quick start
 
@@ -18,7 +29,8 @@ cd frontend && npm ci && npm run dev             # UI on :5173, proxies /api and
 
 With `DEV_AUTH_BYPASS=true`, open <http://localhost:5173/auth/dev-login> to sign in as a demo user.
 
-See [docs/development.md](docs/development.md) for checks, end-to-end tests, migrations and the generated API client.
+See [docs/development.md](docs/development.md) for checks, end-to-end tests, migrations and the generated API client, and
+[docs/deployment.md](docs/deployment.md) for running it on a cluster.
 The settings are documented in `src/places/config.py`.
 
 ## Releases

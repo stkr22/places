@@ -12,13 +12,26 @@ The backend tests use in-memory SQLite and sign in with a real session cookie (`
 
 ## End-to-end tests
 
-Local only, not in CI. Playwright starts its own backend, on a throwaway `places-e2e.db` with the dev login enabled, and
-the Vite dev server. Ports 8000 and 5173 must be free: a server already running there is reused.
+Local only, not in CI. Playwright starts its own backend, on a throwaway `places-e2e.db` and `photos-e2e/` with the dev
+login enabled, and serves a fresh production build. It uses ports 8010 and 5183, so it neither needs nor touches your dev
+servers. Every test runs at desktop and at phone size. The map tiles are blocked and the address lookup is unreachable,
+so no test depends on the internet.
 
 ```bash
 cd frontend
 npx playwright install chromium   # first time only
 npm run test:e2e
+```
+
+If the map stays empty in a headless browser of your own, unset `DISPLAY` and `WAYLAND_DISPLAY`. In a dev container they
+point to the desktop's display, on which Chromium finds no WebGL. The Playwright config already does this.
+
+## Try the MCP server
+
+Create a token under Settings and point a client at the backend itself, because Vite doesn't proxy this path:
+
+```bash
+claude mcp add --transport http places http://localhost:8000/mcp --header "Authorization: Bearer <token>"
 ```
 
 ## Generated API client

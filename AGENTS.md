@@ -16,6 +16,10 @@ Project-specific notes:
 - Protected routes use the `CurrentUser` dependency. Cookie-authenticated writes need the `X-Requested-With` header.
 - Timestamp columns use `models.base.UTCDateTime`, so values read back are already UTC-aware.
 - The ruff `TC` rules are intentionally disabled: FastAPI and SQLModel resolve annotations at runtime.
+- Filters are plain Python over the whole collection (`services/catalog.py`, `services/search.py`). REST and MCP share them,
+  so a new filter goes there and nowhere else.
+- What friends receive is built only in `frontend/src/lib/share.ts`. Ratings, visits, photos and app links never go in.
+- MCP tools live in `mcp_server.py`. They never delete, on purpose.
 - After changing routes or schemas, regenerate the frontend types (docs/development.md).
 - Query keys and definitions live in `frontend/src/api/queries.ts`. The React Compiler handles memoization, so skip
   manual `useMemo`/`useCallback`. Colours go through the tokens in `index.css`.

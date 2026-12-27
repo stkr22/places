@@ -1,0 +1,81 @@
+# Deployment
+
+What the app needs from the cluster. The manifests live elsewhere.
+
+## Shape
+
+- One container from `ghcr.io/stkr22/places` (amd64 and arm64), listening on port 8000 as uid and gid 1001. It serves
+  the UI, the REST API and the MCP endpoint.
+- **One replica with the `Recreate` strategy.** SQLite has a single writer, and two pods on the same volume risk
+  corrupting it.
+- Run `alembic upgrade head` from the same image, volume and environment before the app starts, for example as an init
+  container. It does nothing if the database is current.
+- Probes on port 8000: liveness `GET /healthz`, readiness `GET /readyz`, which also checks the database.
+- Only `/data` has to be writable, besides a `/tmp` for uploads.
+
+## Storage and backup
+
+One persistent volume at `/data`, with `fsGroup: 1001`. It holds `places.db` with its `-wal` and `-shm` files, and
+`photos/`.
+
+This data can't be fetched again, so **the volume must be part of a regular backup.** Back up the volume as a whole:
+the database without its `-wal` file can lack the latest changes. "Export everything" in the settings is an additional
+copy, without the photo files.
+
+## Environment
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | `sqlite+aiosqlite:////data/places.db` (four slashes) |
+| `FRONTEND_URL` | `https://<host>` |
+| `OIDC_ISSUER_URL` | URL of the Zitadel instance |
+| `OIDC_CLIENT_ID` | from the Zitadel application |
+| `OIDC_CLIENT_SECRET` | **secret**, from the Zitadel application |
+| `OIDC_REDIRECT_URI` | `https://<host>/auth/callback` |
+| `SESSION_SECRET_KEY` | **secret**, `openssl rand -hex 32`. Changing it signs everyone out and invalidates all API tokens |
+| `TRAVEL_TIME_URL` | `http://<service>.<namespace>.svc:<port>/mcp` of travel-time-mcp. Without it, travel times are rough guesses |
+| `TRAVEL_TIME_TOKEN` | **secret**, the bearer token of travel-time-mcp |
+| `GEOCODER_CONTACT` | a URL or an email address. Transitous asks for a contact in its usage policy; the app sends none until this is set |
+
+`PHOTO_DIR` and `STATIC_DIR` are set in the image. Leave `DEV_AUTH_BYPASS` unset. All other settings have defaults, see
+`src/places/config.py`.
+
+## Zitadel
+
+- A web application with the authorization code flow and the redirect URI from above.
+- **Everyone who can sign in to this application sees and edits all places.** Restrict who may use it in Zitadel, by
+  checking for an authorization on the project.
+- The app does the login itself. Don't put oauth2-proxy in front of it: agents could no longer reach `/mcp`, which
+  checks its own API tokens.
+
+## Network
+
+- One HTTPRoute for the host, all paths to port 8000, HTTPS only. Browsers don't share the position over plain HTTP.
+- **Don't expose `/metrics`.** It has no login. Exclude the path from the route and let only the metrics scraper reach it
+  inside the cluster.
+- Allow request bodies of at least 20 MB for photos, and responses that take up to 30 seconds: the first public transport
+  search from a new spot is slow.
+- Egress: DNS, Zitadel, travel-time-mcp and `api.transitous.org` on port 443. Map tiles come from
+  `tiles.openfreemap.org`, but the browser fetches those itself.
+
+## Monitoring
+
+`GET /metrics` on port 8000, in Prometheus format:
+
+| Metric | Meaning |
+| --- | --- |
+| `places_http_requests_total` | requests by method, route and status |
+| `places_http_request_seconds` | response time by method and route |
+| `places_dependency_failures_total` | failed calls by service: travel times and address lookup |
+
+If a dependency fails, the app keeps working with rough times or without lookup, so this deserves a warning rather than
+an alarm.
+
+## Check after the first deployment
+
+- [ ] Signing in works, and is refused for a Zitadel user without access.
+- [ ] `https://<host>/metrics` is not reachable from outside.
+- [ ] `/mcp` answers 401 without a token, and works with one created under Settings.
+- [ ] "Nearby" by public transport shows times without the `~` that marks rough ones.
+- [ ] On a phone, "Show my position" works and the map moves smoothly.
+- [ ] A backup restored into an empty volume shows all places, visits and photos.
