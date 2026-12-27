@@ -16,7 +16,7 @@ from places.services.errors import InvalidRequestError, NotFoundError
 from places.services.geo import distance_m
 from places.services.text import fold
 
-_SIMILAR_WITHIN_M = 100
+SIMILAR_WITHIN_M = 100
 _SIMILAR_NAME = 0.75
 
 
@@ -30,11 +30,18 @@ async def get_place(session: AsyncSession, place_id: uuid.UUID) -> Place:
 
 async def create_place(session: AsyncSession, data: PlaceCreate) -> Place:
     """Add a place."""
+    place = await store_place(session, data)
+    await session.commit()
+    return place
+
+
+async def store_place(session: AsyncSession, data: PlaceCreate) -> Place:
+    """Do the work of ``create_place`` within the caller's transaction."""
     await _require_category(session, data.category_id)
     place = Place(**data.model_dump())
     place.timezone = place.timezone or get_settings().DEFAULT_TIMEZONE
     session.add(place)
-    await session.commit()
+    await session.flush()
     return place
 
 
@@ -70,7 +77,7 @@ def find_similar(catalog: Catalog, name: str, lat: float, lon: float) -> list[Si
     for entry in catalog.places.values():
         place = entry.place
         distance = distance_m(lat, lon, place.lat, place.lon)
-        if distance <= _SIMILAR_WITHIN_M and _similar(wanted, fold(place.name)):
+        if distance <= SIMILAR_WITHIN_M and _similar(wanted, fold(place.name)):
             found.append(SimilarPlace(id=place.id, name=place.name, address=place.address, distance_m=round(distance)))
     return sorted(found, key=lambda similar: similar.distance_m)
 

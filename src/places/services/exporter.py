@@ -3,7 +3,7 @@
 from typing import Any
 
 from places.models.base import utcnow
-from places.services.catalog import Catalog
+from places.services.catalog import Catalog, PlaceEntry
 
 
 def export_all(catalog: Catalog) -> dict[str, Any]:
@@ -11,10 +11,7 @@ def export_all(catalog: Catalog) -> dict[str, Any]:
     return {
         "exported_at": utcnow().isoformat(),
         "categories": [c.model_dump(mode="json") for c in catalog.categories],
-        "places": [
-            catalog.place_read(entry).model_dump(mode="json", exclude={"links", "open_now"})
-            for entry in catalog.places.values()
-        ],
+        "places": [_place(catalog, entry) for entry in catalog.places.values()],
         "collections": [
             {
                 **collection.model_dump(mode="json"),
@@ -23,6 +20,19 @@ def export_all(catalog: Catalog) -> dict[str, Any]:
             for collection in catalog.collections
         ],
     }
+
+
+def _place(catalog: Catalog, entry: PlaceEntry) -> dict[str, Any]:
+    """Return a place with the details that the UI doesn't show."""
+    data = catalog.place_read(entry).model_dump(mode="json", exclude={"links", "open_now"})
+    data["updated_at"] = entry.place.updated_at.isoformat()
+    for visit, stored in zip(data["visits"], entry.visits, strict=True):
+        author = stored.visit.created_by
+        visit["created_at"] = stored.visit.created_at.isoformat()
+        visit["created_by"] = catalog.user_names.get(author) if author else None
+    for photo, stored in zip(data["photos"], entry.photos, strict=True):
+        photo["created_at"] = stored.created_at.isoformat()
+    return data
 
 
 def export_geojson(catalog: Catalog) -> dict[str, Any]:

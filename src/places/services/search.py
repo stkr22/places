@@ -35,8 +35,6 @@ async def search_places(
     ``include_outside`` also returns the places that only miss the distance or time limit.
     """
     catalog = await load_catalog(session, user_id)
-    # Ends the read transaction: the lookups below can take many seconds.
-    await session.commit()
 
     notes = _unknown_tags(catalog, params)
     moment = _moment(params)
@@ -53,6 +51,8 @@ async def search_places(
             distance = distance_m(origin.lat, origin.lon, entry.place.lat, entry.place.lon)
             result.distance_m = round(distance)
             result.within_radius = distance <= params.radius_m if params.radius_m else None
+        if params.open_at is not None and moment:
+            result.open_at_requested_time = entry.open_at(moment)
         if answer:
             result.travel = answer.times.get(entry.place.id)
             result.within_minutes = result.travel is not None
@@ -200,8 +200,8 @@ def _order(
                 return ((collection_order or {}).get(result.id, 0),)
             case SortBy.NAME:
                 return (fold(result.name),)
-        # A newly added place has no visit yet, but is just as recent.
-        recent = result.last_visit or created[result.id].date()
+        # A newly added place has no visit yet, but is just as recent. A visit at an unknown date says nothing.
+        recent = result.last_visit or (date.min if result.visit_count else created[result.id].date())
         return (-recent.toordinal(), fold(result.name))
 
     return key

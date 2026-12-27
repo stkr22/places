@@ -181,3 +181,20 @@ async def test_metrics(http: httpx.AsyncClient) -> None:
     text = (await http.get("/metrics")).text
     assert 'route="/healthz"' in text
     assert "places_dependency_failures_total" in text
+
+
+async def test_correcting_one_weekday_keeps_the_others(agent: Agent, add_place: AddPlace) -> None:
+    evening = [{"open": "18:00", "close": "22:00"}]
+    place_id = (await add_place(opening_hours={"mon": evening, "fri": evening}))["id"]
+    await agent.call("save_place", place_id=place_id, place={"opening_hours": {"tue": evening, "mon": []}})
+    hours = (await agent.call("get_place", place_id=place_id))["opening_hours"]
+    assert [day for day, ranges in hours.items() if ranges] == ["tue", "fri"]
+
+
+async def test_open_at_answers_for_that_time(agent: Agent, add_place: AddPlace) -> None:
+    week = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    await add_place("Always", opening_hours={day: [{"open": "00:00", "close": "24:00"}] for day in week})
+    (asked,) = (await agent.call("find_places", filters={"open_at": "2026-12-29T20:00:00"}))["places"]
+    assert asked["open_at_requested_time"] is True
+    (plain,) = (await agent.call("find_places", filters={}))["places"]
+    assert plain["open_at_requested_time"] is None

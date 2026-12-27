@@ -8,7 +8,7 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 
 from places.auth import CurrentUser, SessionDep
-from places.schemas.common import ShortText
+from places.schemas.common import FORM_OVERHEAD, ShortText
 from places.schemas.photo import PhotoUpdate
 from places.schemas.place import PhotoRead
 from places.services import photo_files, photos
@@ -19,7 +19,11 @@ router = APIRouter(tags=["photos"])
 _CACHE_HEADERS = {"Cache-Control": "private, max-age=31536000, immutable"}
 
 
-@router.post("/places/{place_id}/photos", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/places/{place_id}/photos",
+    status_code=status.HTTP_201_CREATED,
+    max_body_size=photos.MAX_UPLOAD_BYTES + FORM_OVERHEAD,
+)
 async def upload(
     place_id: uuid.UUID,
     file: UploadFile,

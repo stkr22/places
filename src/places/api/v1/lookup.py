@@ -24,7 +24,6 @@ async def lookup(
 ) -> list[Candidate]:
     """Return places and addresses with this name, preferring those near lat and lon or the stored places."""
     near = (lat, lon) if lat is not None and lon is not None else lookup_bias(await load_catalog(session, user.id))
-    await session.commit()
     try:
         return await get_geocoder().lookup(text, near=near)
     except GeocoderUnavailableError as error:

@@ -36,7 +36,11 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         await dispose_engine()
 
 
-app = FastAPI(title="Places", version="0.1.0", lifespan=lifespan)
+# FastAPI reads the body before it checks the login, so without a limit anyone could fill memory and disk.
+# Uploads have a higher limit of their own.
+MAX_BODY_BYTES = 1024 * 1024
+
+app = FastAPI(title="Places", version="0.1.0", lifespan=lifespan, max_body_size=MAX_BODY_BYTES)
 app.include_router(auth.router)
 app.include_router(v1.router)
 app.router.routes.append(Route("/mcp", endpoint=mcp_endpoint, include_in_schema=False))

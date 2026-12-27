@@ -238,3 +238,11 @@ async def test_slow_travel_server(
     instant = (await client.get("/api/v1/places", params={**TRANSIT, "routed": False})).json()
     assert len(instant["results"]) == 3
     assert travel.calls == []
+
+
+async def test_unknown_dates_are_not_recent(client: httpx.AsyncClient, add_place: AddPlace) -> None:
+    for name, body in (("Dated", {"visited_on": "2020-01-01"}), ("Undated", {"visited_on": None})):
+        place = await add_place(name)
+        await client.post(f"/api/v1/places/{place['id']}/visits", json=body)
+    await add_place("New")
+    assert await names(client) == ["New", "Dated", "Undated"]

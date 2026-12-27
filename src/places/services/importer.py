@@ -4,19 +4,23 @@ import csv
 import io
 import json
 import uuid
+from collections import defaultdict
 from datetime import date
 
 from pydantic import BaseModel, ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from places.db import begin_write
+from places.models import Rating, Visit
 from places.schemas.collection import CollectionCreate
 from places.schemas.common import Latitude, Longitude
 from places.schemas.place import PlaceCreate
 from places.schemas.transfer import ImportEntry, ImportItem, ImportPreview, ImportRequest, ImportResult
 from places.schemas.visit import VisitCreate
 from places.services import collections, places, visits
-from places.services.catalog import Catalog, load_catalog
+from places.services.catalog import Catalog, PlaceEntry, VisitEntry, load_catalog
 from places.services.errors import InvalidRequestError
+from places.services.geo import distance_m
 from places.services.text import fold
 
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
@@ -57,7 +61,9 @@ def preview(catalog: Catalog, content: bytes) -> ImportPreview:
     for entry in result.entries:
         if entry.lat is not None and entry.lon is not None:
             similar = places.find_similar(catalog, entry.name, entry.lat, entry.lon)
-            entry.existing_place = similar[0].name if similar else None
+            same = next((place.name for place in similar if fold(place.name) == fold(entry.name)), None)
+            entry.existing_place = same
+            entry.similar_place = similar[0].name if similar and not same else None
     return result
 
 
@@ -90,7 +96,6 @@ def _read_geojson(text: str) -> ImportPreview:
                 notes=feature.properties.review_text_published,
                 stars=stars if stars in range(1, 6) else None,
                 visited_on=_day(feature.properties.date) if stars else None,
-                existing_place=None,
             )
         )
     is_review = any(entry.stars for entry in entries)
@@ -128,7 +133,6 @@ def _read_list(text: str) -> ImportPreview:
                 notes=notes,
                 stars=None,
                 visited_on=None,
-                existing_place=None,
             )
         )
     return ImportPreview(kind="list", entries=entries, skipped=skipped)
@@ -142,31 +146,60 @@ def _day(timestamp: str) -> date | None:
 
 
 async def apply(session: AsyncSession, user_id: uuid.UUID, request: ImportRequest) -> ImportResult:
-    """Store confirmed entries. Entries that are already there change nothing, so an import can be repeated."""
-    result = ImportResult(places_added=0, visits_added=0, unchanged=0)
+    """Store confirmed entries, all or none. Those already there change nothing, so an import can be repeated.
+
+    Only the same name at the same spot counts as already there. Merging merely similar ones would file the review of
+    one restaurant under its neighbour; the preview points them out instead.
+    """
+    await begin_write(session)
+    # Loaded once and kept up to date here, because loading it for every entry takes minutes for a large file.
     catalog = await load_catalog(session, user_id)
+    by_name: dict[str, list[PlaceEntry]] = defaultdict(list)
+    for entry in catalog.places.values():
+        by_name[fold(entry.place.name)].append(entry)
+    categories = {category.id: category for category in catalog.categories}
+
+    result = ImportResult(places_added=0, visits_added=0, unchanged=0)
     place_ids = []
     for item in request.items:
-        similar = places.find_similar(catalog, item.name, item.lat, item.lon)
-        if similar:
-            place_id = similar[0].id
-        else:
-            place_id = (await places.create_place(session, _new_place(item))).id
+        namesakes = by_name[fold(item.name)]
+        entry = _same(namesakes, item.lat, item.lon)
+        known = entry is not None
+        if entry is None:
+            place = await places.store_place(session, _new_place(item))
+            entry = PlaceEntry(place=place, category=categories[item.category_id], user_id=user_id)
+            namesakes.append(entry)
             result.places_added += 1
-            catalog = await load_catalog(session, user_id)
-        place_ids.append(place_id)
-        if item.status == "visited" and not _is_known(catalog, place_id, item):
+        place_ids.append(entry.place.id)
+        if item.status == "visited" and not _is_known(entry, item):
             # Notes of a review belong to the visit; other notes are about the place.
             notes = item.notes if item.stars else ""
-            visit = VisitCreate(visited_on=item.visited_on, notes=notes, my_rating=item.stars)
-            await visits.log_visit(session, user_id, place_id, visit)
+            data = VisitCreate(visited_on=item.visited_on, notes=notes, my_rating=item.stars)
+            visit, merged = await visits.store_visit(session, user_id, entry.place.id, data)
+            _remember(entry, visit, item.stars, merged=merged)
             result.visits_added += 1
-            catalog = await load_catalog(session, user_id)
-        elif similar:
+        elif known:
             result.unchanged += 1
     if request.collection:
         await _collect(session, catalog, request.collection, place_ids)
+    await session.commit()
     return result
+
+
+def _same(namesakes: list[PlaceEntry], lat: float, lon: float) -> PlaceEntry | None:
+    near = [(distance_m(lat, lon, entry.place.lat, entry.place.lon), i) for i, entry in enumerate(namesakes)]
+    distance, index = min(near, default=(float("inf"), 0))
+    return namesakes[index] if distance <= places.SIMILAR_WITHIN_M else None
+
+
+def _remember(entry: PlaceEntry, visit: Visit, stars: int | None, *, merged: bool) -> None:
+    """Add a visit just stored to the loaded data, so that later entries of the same file see it."""
+    stored = next((v for v in entry.visits if v.visit.id == visit.id), None) if merged else None
+    if stored is None:
+        stored = VisitEntry(visit=visit)
+        entry.visits.append(stored)
+    if stars is not None:
+        stored.ratings.append(Rating(visit_id=visit.id, user_id=entry.user_id, stars=stars))
 
 
 def _new_place(item: ImportItem) -> PlaceCreate:
@@ -181,13 +214,12 @@ def _new_place(item: ImportItem) -> PlaceCreate:
     )
 
 
-def _is_known(catalog: Catalog, place_id: uuid.UUID, item: ImportItem) -> bool:
+def _is_known(entry: PlaceEntry, item: ImportItem) -> bool:
     """Tell whether the visit is stored already. "Been there" without details adds nothing to a visited place."""
-    entry = catalog.place(place_id)
     if item.stars is None and item.visited_on is None:
         return bool(entry.visits)
     return any(
-        visit.visit.visited_on == item.visited_on and (item.stars is None or visit.stars_by(catalog.user_id))
+        visit.visit.visited_on == item.visited_on and (item.stars is None or visit.stars_by(entry.user_id))
         for visit in entry.visits
     )
 
@@ -195,6 +227,5 @@ def _is_known(catalog: Catalog, place_id: uuid.UUID, item: ImportItem) -> bool:
 async def _collect(session: AsyncSession, catalog: Catalog, name: str, place_ids: list[uuid.UUID]) -> None:
     collection = next((c for c in catalog.collections if fold(c.name) == fold(name)), None)
     if collection is None:
-        collection = await collections.create_collection(session, CollectionCreate(name=name))
-    current = catalog.collection_places.get(collection.id, [])
-    await collections.set_places(session, collection.id, [*current, *place_ids])
+        collection = await collections.store_collection(session, CollectionCreate(name=name))
+    await collections.store_places(session, collection.id, add=place_ids)

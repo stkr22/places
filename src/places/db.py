@@ -11,7 +11,7 @@ enforcement (off by default in SQLite) so ON DELETE cascades fire.
 
 from collections.abc import AsyncGenerator
 
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -29,7 +29,8 @@ def _apply_sqlite_pragmas(engine: AsyncEngine) -> None:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA journal_mode=WAL")
-        cursor.execute("PRAGMA busy_timeout=5000")
+        # Longer than a large import takes, so that others wait for it instead of failing.
+        cursor.execute("PRAGMA busy_timeout=15000")
         cursor.close()
 
 
@@ -55,6 +56,35 @@ async def get_db() -> AsyncGenerator[AsyncSession]:
     """FastAPI dependency yielding a request-scoped database session."""
     async with get_session_factory()() as session:
         yield session
+
+
+async def in_transaction(session: AsyncSession) -> bool:
+    """Tell whether SQLite itself has a transaction open.
+
+    SQLAlchemy's own answer doesn't help: the driver only begins one before the first change, so by default the
+    SELECTs before it neither see a common state nor keep others from changing what they read.
+    """
+    connection = await (await session.connection()).get_raw_connection()
+    driver = connection.driver_connection
+    return driver is not None and driver.in_transaction
+
+
+async def begin_read(session: AsyncSession) -> bool:
+    """Make the following SELECTs see one state. Returns False if a transaction is open already."""
+    if await in_transaction(session):
+        return False
+    await session.exec(text("BEGIN"))  # ty: ignore[no-matching-overload]
+    return True
+
+
+async def begin_write(session: AsyncSession) -> None:
+    """Keep other writers out until the commit.
+
+    Call it before reading what a change depends on. Otherwise two requests at the same time both start from the old
+    state, and the second one undoes the first.
+    """
+    if not await in_transaction(session):
+        await session.exec(text("BEGIN IMMEDIATE"))  # ty: ignore[no-matching-overload]
 
 
 async def dispose_engine() -> None:

@@ -11,6 +11,9 @@ Latitude = Annotated[float, Field(ge=-90, le=90)]
 Longitude = Annotated[float, Field(ge=-180, le=180)]
 Stars = Annotated[int, Field(ge=1, le=5)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+# What a form adds to the size of the file in it.
+FORM_OVERHEAD = 64 * 1024
+
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=10_000)]
 Tags = Annotated[list[ShortText], AfterValidator(clean_tags), Field(max_length=50)]

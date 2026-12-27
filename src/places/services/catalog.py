@@ -16,6 +16,7 @@ from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from places.config import get_settings
+from places.db import begin_read
 from places.models import Category, Collection, CollectionEntry, Dish, Photo, Place, Rating, User, Visit
 from places.models.base import utcnow
 from places.schemas.category import CategoryRef
@@ -204,11 +205,22 @@ class Catalog:
 
 
 async def _all[T: SQLModel](session: AsyncSession, model: type[T]) -> Sequence[T]:
-    return (await session.exec(select(model))).all()
+    # Objects read earlier in this request are brought up to date as well.
+    return (await session.exec(select(model).execution_options(populate_existing=True))).all()
 
 
 async def load_catalog(session: AsyncSession, user_id: uuid.UUID) -> Catalog:
     """Load everything, seen by the given user."""
+    # One snapshot for all tables: a rating must not turn up whose visit was added in between.
+    own_transaction = await begin_read(session)
+    catalog = await _load(session, user_id)
+    if own_transaction:
+        # Callers may go on to wait for other services, or to write, which a read transaction can't turn into.
+        await session.commit()
+    return catalog
+
+
+async def _load(session: AsyncSession, user_id: uuid.UUID) -> Catalog:
     categories = sorted(await _all(session, Category), key=lambda category: fold(category.name))
     by_category = {category.id: category for category in categories}
     places = {

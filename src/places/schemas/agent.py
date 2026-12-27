@@ -27,6 +27,7 @@ class FoundPlace(BaseModel):
     last_visit: date | None
     liked_dishes: list[str]
     open_now: bool | None
+    open_at_requested_time: bool | None
     google_maps: str
     apple_maps: str
     distance_m: int | None

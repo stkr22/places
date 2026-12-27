@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from places.db import begin_write
 from places.models import Dish, Rating, Visit
 from places.models.base import utcnow
 from places.schemas.visit import DishInput, VisitCreate, VisitMatch, VisitUpdate
@@ -28,7 +29,17 @@ async def get_visit(session: AsyncSession, visit_id: uuid.UUID) -> Visit:
 async def log_visit(
     session: AsyncSession, user_id: uuid.UUID, place_id: uuid.UUID, data: VisitCreate
 ) -> tuple[Visit, bool]:
-    """Add a visit. Returns it, and whether it was merged into the one already logged for that day.
+    """Add a visit. Returns it, and whether it was merged into the one already logged for that day."""
+    await begin_write(session)
+    result = await store_visit(session, user_id, place_id, data)
+    await session.commit()
+    return result
+
+
+async def store_visit(
+    session: AsyncSession, user_id: uuid.UUID, place_id: uuid.UUID, data: VisitCreate
+) -> tuple[Visit, bool]:
+    """Do the work of ``log_visit`` within the caller's transaction.
 
     Two people telling about the same evening should end up with one visit and two ratings.
     """
@@ -48,12 +59,13 @@ async def log_visit(
     await session.flush()
     _add_dishes(session, visit.id, data.dishes)
     await _rate(session, visit.id, user_id, data.my_rating)
-    await session.commit()
+    await session.flush()
     return visit, False
 
 
 async def update_visit(session: AsyncSession, user_id: uuid.UUID, visit_id: uuid.UUID, data: VisitUpdate) -> Visit:
     """Change the given fields of a visit; the rating is the user's own."""
+    await begin_write(session)
     visit = await get_visit(session, visit_id)
     changes = data.model_dump(exclude_unset=True, include={"visited_on", "notes", "companions"})
     visit.sqlmodel_update(changes)
@@ -122,7 +134,7 @@ async def _merge(session: AsyncSession, user_id: uuid.UUID, visit: Visit, data: 
     _add_dishes(session, visit.id, new, start=len(known))
     if data.my_rating is not None:
         await _rate(session, visit.id, user_id, data.my_rating)
-    await session.commit()
+    await session.flush()
 
 
 async def _dishes(session: AsyncSession, visit_id: uuid.UUID) -> Sequence[Dish]:

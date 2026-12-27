@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Response, UploadFile, status
 
 from places.auth import CurrentUser, SessionDep
+from places.schemas.common import FORM_OVERHEAD
 from places.schemas.transfer import ImportPreview, ImportRequest, ImportResult
 from places.services import exporter, importer
 from places.services.catalog import load_catalog
@@ -13,7 +14,7 @@ from places.services.catalog import load_catalog
 router = APIRouter(tags=["transfer"])
 
 
-@router.post("/import/preview")
+@router.post("/import/preview", max_body_size=importer.MAX_IMPORT_BYTES + FORM_OVERHEAD)
 async def preview(file: UploadFile, user: CurrentUser, session: SessionDep) -> ImportPreview:
     """Read a file from Google Takeout without storing anything."""
     if (file.size or 0) > importer.MAX_IMPORT_BYTES:
@@ -21,7 +22,7 @@ async def preview(file: UploadFile, user: CurrentUser, session: SessionDep) -> I
     return importer.preview(await load_catalog(session, user.id), await file.read())
 
 
-@router.post("/import")
+@router.post("/import", max_body_size=importer.MAX_IMPORT_BYTES)
 async def apply(data: ImportRequest, user: CurrentUser, session: SessionDep) -> ImportResult:
     """Store confirmed entries."""
     return await importer.apply(session, user.id, data)

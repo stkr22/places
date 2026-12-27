@@ -19,7 +19,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from places.auth.dependencies import bearer_token
 from places.auth.store import authenticate
-from places.db import get_session_factory
+from places.db import begin_write, get_session_factory
 from places.models import AuthKind
 from places.schemas.agent import (
     AgentPlaceFields,
@@ -138,8 +138,10 @@ def build_mcp() -> MCPServer:  # noqa: PLR0915 - a list of tools
     ) -> SavedPlace:
         """Add a place, or change one; fields that are left out stay as they are. A new place needs name, lat, lon and
         category. Take coordinates only from lookup_address, a map link or the user, and never make them up.
+        In opening_hours too, weekdays that are left out stay as they are; an empty list means closed on that day.
         """  # noqa: D205
         async with _session(ctx) as (session, user_id):
+            await begin_write(session)
             catalog = await load_catalog(session, user_id)
             values = _place_values(catalog, place, place_id)
             if place_id is None:
@@ -223,21 +225,20 @@ def build_mcp() -> MCPServer:  # noqa: PLR0915 - a list of tools
     ) -> CollectionListing:
         """Create or change a collection: rename it, or add, remove and reorder places. The places are never deleted."""
         async with _session(ctx) as (session, user_id):
+            await begin_write(session)
             catalog = await load_catalog(session, user_id)
             existing = next((c.id for c in catalog.collections if fold(c.name) == fold(name)), None)
-            current = catalog.collection_places.get(existing, []) if existing else []
-            wanted = [*(current if place_ids is None else place_ids), *add_place_ids]
-            wanted = [place_id for place_id in wanted if place_id not in remove_place_ids]
-            for place_id in wanted:
-                catalog.place(place_id)  # Fails before anything is stored.
             if existing is None:
                 data = CollectionCreate(name=new_name or name, description=description or "")
-                existing = (await collections.create_collection(session, data)).id
+                existing = (await collections.store_collection(session, data)).id
             else:
                 changes = {"name": new_name, "description": description}
                 update = CollectionUpdate.model_validate({k: v for k, v in changes.items() if v is not None})
-                await collections.update_collection(session, existing, update)
-            await collections.set_places(session, existing, wanted)
+                await collections.store_changes(session, existing, update)
+            await collections.store_places(
+                session, existing, content=place_ids, add=add_place_ids, remove=remove_place_ids
+            )
+            await session.commit()
             catalog = await load_catalog(session, user_id)
         return _listing(catalog, existing)
 
@@ -253,6 +254,10 @@ def _place_values(catalog: Catalog, place: AgentPlaceFields, place_id: uuid.UUID
             names = ", ".join(category.name for category in catalog.categories)
             raise InvalidRequestError(f'There is no category "{place.category}". Existing ones: {names}.')
         values["category_id"] = by_name[fold(place.category)]
+    if place_id and place.opening_hours:
+        # An agent told "they now open on Tuesdays" sends only that day.
+        stored = catalog.place(place_id).place.opening_hours or {}
+        values["opening_hours"] = {**stored, **place.opening_hours.model_dump(exclude_unset=True)}
     if place.add_tags:
         present = catalog.place(place_id).place.tags if place_id else []
         values["tags"] = clean_tags([*(place.tags if "tags" in values else present), *place.add_tags])

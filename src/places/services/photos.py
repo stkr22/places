@@ -4,11 +4,13 @@ import asyncio
 import io
 import uuid
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from places.db import begin_write
 from places.models import Photo
 from places.schemas.photo import PhotoUpdate
 from places.services import photo_files
@@ -19,9 +21,13 @@ from places.services.visits import get_visit
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_EDGE = 2048
 THUMBNAIL_EDGE = 480
-# Current phones reach 50 megapixels. A small file can claim far more and exhaust the memory.
-_MAX_PIXELS = 110_000_000
+# Phones reach 50 megapixels, some 108 as JPEG, which is decoded at a reduced size. Other formats need four bytes per
+# pixel, and a file of a few kilobytes can claim any size.
+_MAX_JPEG_PIXELS = 110_000_000
+_MAX_PIXELS = 50_000_000
 _FORMATS = ("JPEG", "PNG", "WEBP")
+# One at a time, or a few large uploads at once would need more memory than the container has.
+_decoder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="photo")
 
 
 async def add_photo(
@@ -31,28 +37,29 @@ async def add_photo(
     await get_place(session, place_id)
     await _require_visit_of(session, visit_id, place_id)
     photo_id = uuid.uuid4()
-    width, height = await asyncio.to_thread(_write, photo_id, content)
-    has_cover = (await session.exec(select(Photo.id).where(Photo.place_id == place_id, Photo.is_cover))).first()
-    photo = Photo(
-        id=photo_id,
-        place_id=place_id,
-        visit_id=visit_id,
-        caption=caption,
-        is_cover=has_cover is None,
-        width=width,
-        height=height,
-    )
-    session.add(photo)
+    width, height = await asyncio.get_running_loop().run_in_executor(_decoder, _write, photo_id, content)
     try:
-        await session.commit()
+        return await _store(
+            session,
+            Photo(id=photo_id, place_id=place_id, visit_id=visit_id, caption=caption, width=width, height=height),
+        )
     except Exception:
         await photo_files.remove([photo_id])
         raise
+
+
+async def _store(session: AsyncSession, photo: Photo) -> Photo:
+    await begin_write(session)
+    has_cover = select(Photo.id).where(Photo.place_id == photo.place_id, Photo.is_cover)
+    photo.is_cover = (await session.exec(has_cover)).first() is None
+    session.add(photo)
+    await session.commit()
     return photo
 
 
 async def update_photo(session: AsyncSession, photo_id: uuid.UUID, data: PhotoUpdate) -> Photo:
     """Change caption or visit, or make it the cover."""
+    await begin_write(session)
     photo = await get_photo(session, photo_id)
     changes = data.model_dump(exclude_unset=True)
     if "visit_id" in changes:
@@ -69,6 +76,7 @@ async def update_photo(session: AsyncSession, photo_id: uuid.UUID, data: PhotoUp
 
 async def delete_photo(session: AsyncSession, photo_id: uuid.UUID) -> None:
     """Delete a photo; the oldest remaining one takes over as cover."""
+    await begin_write(session)
     photo = await get_photo(session, photo_id)
     await session.delete(photo)
     await session.flush()
@@ -105,14 +113,16 @@ def _write(photo_id: uuid.UUID, content: bytes) -> tuple[int, int]:
             # Pillow only warns between one and two times its limit; ours is checked below.
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)
             image = Image.open(io.BytesIO(content), formats=_FORMATS)
-        if image.width * image.height > _MAX_PIXELS:
+        if image.width * image.height > (_MAX_JPEG_PIXELS if image.format == "JPEG" else _MAX_PIXELS):
             raise InvalidRequestError("This image has too many pixels")
         # Decodes large JPEGs at a reduced size, which saves most of the time and memory.
         image.draft("RGB", (MAX_EDGE, MAX_EDGE))
-        image = ImageOps.exif_transpose(image)
         profile = image.info.get("icc_profile")
+        # Turning makes a copy, so it comes after the scaling.
         image.thumbnail((MAX_EDGE, MAX_EDGE), Image.Resampling.LANCZOS)
-        image = _on_white(image)
+        image = _on_white(ImageOps.exif_transpose(image))
+        # Pillow would pass some of it on, such as the comment of a JPEG.
+        image.info = {}
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError) as error:
         if isinstance(error, InvalidRequestError):
             raise

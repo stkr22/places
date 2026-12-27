@@ -5,7 +5,8 @@ import httpx
 import pytest
 from PIL import Image
 
-from places.services import photos
+from places.main import MAX_BODY_BYTES
+from places.services import importer, photos
 from tests.conftest import AddPlace
 
 
@@ -53,7 +54,7 @@ async def test_other_files_are_refused(
 
 async def test_size_limits(client: httpx.AsyncClient, add_place: AddPlace, monkeypatch: pytest.MonkeyPatch) -> None:
     place_id = (await add_place())["id"]
-    monkeypatch.setattr(photos, "_MAX_PIXELS", 1000)
+    monkeypatch.setattr(photos, "_MAX_JPEG_PIXELS", 1000)
     assert (await upload(client, place_id, picture())).status_code == 400
     monkeypatch.setattr(photos, "MAX_UPLOAD_BYTES", 100)
     assert (await upload(client, place_id, picture())).status_code == 413
@@ -85,3 +86,24 @@ async def test_photo_cannot_join_a_visit_elsewhere(client: httpx.AsyncClient, ad
     here, there = await add_place("A"), await add_place("B")
     visit = (await client.post(f"/api/v1/places/{there['id']}/visits", json={})).json()
     assert (await upload(client, here["id"], picture(), visit_id=visit["id"])).status_code == 400
+
+
+async def test_comments_are_removed(client: httpx.AsyncClient, add_place: AddPlace) -> None:
+    content = picture(comment=b"At home")
+    assert b"At home" in content
+    photo = (await upload(client, (await add_place())["id"], content)).json()
+    for version in ("image", "thumbnail"):
+        assert b"At home" not in (await client.get(f"/api/v1/photos/{photo['id']}/{version}")).content
+
+
+@pytest.mark.parametrize("path", ["/api/v1/import", "/api/v1/places"])
+async def test_huge_bodies_are_cut_off_before_the_login(anon_client: httpx.AsyncClient, path: str) -> None:
+    body = b" " * (MAX_BODY_BYTES if path != "/api/v1/import" else importer.MAX_IMPORT_BYTES)
+    headers = {"Content-Type": "application/json"}
+    assert (await anon_client.post(path, content=body + b" ", headers=headers)).status_code == 413
+
+
+async def test_a_huge_upload_is_cut_off_before_the_login(anon_client: httpx.AsyncClient) -> None:
+    files = {"file": ("p.jpg", b" " * (photos.MAX_UPLOAD_BYTES + 1024 * 1024))}
+    url = "/api/v1/places/00000000-0000-4000-8000-000000000000/photos"
+    assert (await anon_client.post(url, files=files)).status_code == 413

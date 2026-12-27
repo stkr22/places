@@ -23,7 +23,9 @@ class ImportEntry(BaseModel):
     stars: int | None
     visited_on: date | None
     # The stored place that this entry would be added to.
-    existing_place: str | None
+    existing_place: str | None = None
+    # One nearby with a similar name. Only the user can tell whether it is the same.
+    similar_place: str | None = None
 
 
 class ImportPreview(BaseModel):

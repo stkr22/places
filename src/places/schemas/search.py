@@ -88,6 +88,9 @@ class TravelInfo(BaseModel):
 class PlaceResult(PlaceSummary):
     """A place found by a search."""
 
+    open_at_requested_time: bool | None = Field(
+        default=None, description="Only with open_at, while open_now is always about this moment."
+    )
     distance_m: int | None = None
     travel: TravelInfo | None = None
     within_radius: bool | None = None

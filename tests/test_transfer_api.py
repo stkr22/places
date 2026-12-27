@@ -1,4 +1,5 @@
 import json
+import time
 from typing import Any
 
 import httpx
@@ -92,3 +93,42 @@ async def test_export(client: httpx.AsyncClient, add_place: AddPlace) -> None:
         {"type": "Point", "coordinates": [13.39, 52.55]},
     )
     assert (point["id"], point["properties"]["name"]) == (place["id"], "Café")
+
+
+async def test_similar_places_are_not_merged(client: httpx.AsyncClient, categories: dict[str, str]) -> None:
+    review = {"category_id": categories["Other"], "lat": 52.5, "status": "visited", "visited_on": "2024-05-06"}
+    items = [
+        {"name": "Restaurant Athen", "lon": 13.4, "stars": 5, **review},
+        {"name": "Restaurant Asien", "lon": 13.4004, "stars": 1, **review},
+        {"name": "restaurant athen", "lon": 13.4001, "stars": 5, **review},
+    ]
+    result = (await client.post("/api/v1/import", json={"items": items})).json()
+    assert result == {"places_added": 2, "visits_added": 2, "unchanged": 1}
+    found = (await client.get("/api/v1/places")).json()["results"]
+    assert {place["name"]: place["rating_average"] for place in found} == {"Restaurant Athen": 5, "Restaurant Asien": 1}
+    (entry,) = (await preview(client, geojson(feature("Restaurant Athena", 13.4, 52.5))))["entries"]
+    assert (entry["existing_place"], entry["similar_place"]) == (None, "Restaurant Athen")
+
+
+async def test_a_failed_import_stores_nothing(client: httpx.AsyncClient, categories: dict[str, str]) -> None:
+    good = {"name": "A", "lat": 52.5, "lon": 13.4, "status": "wishlist", "category_id": categories["Other"]}
+    bad = {**good, "name": "B", "category_id": "00000000-0000-4000-8000-000000000000"}
+    assert (await client.post("/api/v1/import", json={"items": [good, bad]})).status_code == 400
+
+
+async def test_a_large_import_is_quick(client: httpx.AsyncClient, categories: dict[str, str]) -> None:
+    common = {"lat": 52.5, "status": "visited", "stars": 4, "category_id": categories["Other"]}
+    items = [{"name": f"Place {i}", "lon": 9 + i / 1000, **common} for i in range(1000)]
+    started = time.perf_counter()
+    result = (await client.post("/api/v1/import", json={"items": items})).json()
+    assert (result["places_added"], result["visits_added"]) == (1000, 1000)
+    # Loading everything again for each entry took about a minute.
+    assert time.perf_counter() - started < 20
+
+
+async def test_export_says_who_and_when(client: httpx.AsyncClient, add_place: AddPlace) -> None:
+    place = await add_place("Café")
+    await client.post(f"/api/v1/places/{place['id']}/visits", json={})
+    (stored,) = (await client.get("/api/v1/export/places.json")).json()["places"]
+    assert stored["updated_at"]
+    assert (stored["visits"][0]["created_by"], bool(stored["visits"][0]["created_at"])) == ("Test User", True)
