@@ -177,9 +177,9 @@ export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyP
             {typeof draft.near === 'object' && !draft.nearName ? 'Another point on the map' : 'A point on the map'}
           </button>
           {draft.nearName && (
-            <span className="chip" aria-current="true">
+            <button type="button" className="chip" aria-pressed>
               {draft.nearName}
-            </span>
+            </button>
           )}
           <PlaceLookup
             onChoose={({ name, lat, lon }) =>
