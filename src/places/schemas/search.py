@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from places.schemas.common import Latitude, Longitude, PriceLevel, TravelMode
+from places.schemas.common import PRICE_SCALE, Latitude, Longitude, PriceLevel, TravelMode
 from places.schemas.place import PlaceSummary
 
 # The limits of the travel-time server.
@@ -39,7 +39,7 @@ class SearchParams(BaseModel):
     min_rating: float | None = Field(default=None, ge=1, le=5, description="Lowest average rating.")
     price: list[PriceLevel] = Field(
         default=[],
-        description="Price levels from 1 (cheap) to 4 (very expensive); any matches, unknown never.",
+        description=f"{PRICE_SCALE} Any of them matches, unknown never.",
     )
     liked: bool | None = Field(default=None, description="Whether the current user liked it on their last rated visit.")
     visited: bool | None = Field(default=None, description="false gives the places to explore: those without a visit.")

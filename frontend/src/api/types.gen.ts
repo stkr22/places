@@ -1735,7 +1735,7 @@ export interface components {
             tags: string[];
             /**
              * Price Level
-             * @description From 1 (cheap) to 4 (very expensive); null if unknown.
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that. Null if unknown.
              */
             price_level: number | null;
             /**
@@ -1890,7 +1890,7 @@ export interface components {
             tags: string[];
             /**
              * Price Level
-             * @description From 1 (cheap) to 4 (very expensive); null if unknown.
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that. Null if unknown.
              */
             price_level: number | null;
             /**
@@ -1997,7 +1997,7 @@ export interface components {
             tags: string[];
             /**
              * Price Level
-             * @description From 1 (cheap) to 4 (very expensive); null if unknown.
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that. Null if unknown.
              */
             price_level: number | null;
             /**
@@ -2751,7 +2751,7 @@ export interface operations {
                 collection?: string | null;
                 /** @description Lowest average rating. */
                 min_rating?: number | null;
-                /** @description Price levels from 1 (cheap) to 4 (very expensive); any matches, unknown never. */
+                /** @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that. Any of them matches, unknown never. */
                 price?: number[];
                 /** @description Whether the current user liked it on their last rated visit. */
                 liked?: boolean | null;

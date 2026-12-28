@@ -172,9 +172,10 @@ test('filter by price level', async ({ page, api, tag }) => {
   const { id } = await api.place({ name: `Imbiss ${tag}` });
   await api.place({ name: `Sterne ${tag}`, price_level: 4 });
   await page.goto(`/places/${id}/edit`);
+  await expect(page.getByText('Per person: under €15, €15–30, €30–60, over €60.')).toBeVisible();
   await page.getByRole('button', { name: 'Price level 1 of 4' }).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByRole('article').getByRole('img', { name: 'Price level 1 of 4' })).toBeVisible();
+  await expect(page.getByRole('article').getByRole('img', { name: 'Price level 1 of 4' })).toHaveAttribute('title', 'under €15 per person');
 
   await page.goto(`/?q=${tag}`);
   await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();

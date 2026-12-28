@@ -5,6 +5,7 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
+from places.schemas.common import PRICE_SCALE
 from places.schemas.place import PlaceFields, PlaceRead, ReviewReason, SimilarPlace
 from places.schemas.search import OriginUsed, PlaceResult, TravelInfo
 
@@ -20,7 +21,7 @@ class FoundPlace(BaseModel):
     category: str
     tags: list[str]
     provider_tags: list[str]
-    price_level: int | None = Field(description="From 1 (cheap) to 4 (very expensive); null if unknown.")
+    price_level: int | None = Field(description=f"{PRICE_SCALE} Null if unknown.")
     rating_average: float | None
     rating_last: float | None
     rating_mine: int | None
