@@ -5,6 +5,6 @@ import { expect, test as setup } from '@playwright/test';
 // run without a live Zitadel.
 setup('authenticate via dev-login', async ({ page }) => {
   await page.goto('/auth/dev-login');
-  await expect(page.getByRole('heading', { name: 'Places', level: 1 })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.context().storageState({ path: 'e2e/.auth/state.json' });
 });

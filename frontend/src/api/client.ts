@@ -2,8 +2,6 @@
 // error handling. A 401 anywhere means the session is gone, so we bounce the
 // browser to the backend login route, which redirects to Zitadel.
 
-const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
-
 export class ApiError extends Error {
   status: number;
 
@@ -14,17 +12,31 @@ export class ApiError extends Error {
 }
 
 export function loginUrl(): string {
-  return `${BASE}/auth/login`;
+  return '/auth/login';
 }
 
 export function logoutUrl(): string {
-  return `${BASE}/auth/logout`;
+  return '/auth/logout';
+}
+
+interface FieldError {
+  type: string;
+  loc: (string | number)[];
+  msg: string;
+}
+
+/** Says which field was rejected. Patterns mean nothing to a reader, so they are left out. */
+function describeField({ type, loc, msg }: FieldError): string {
+  const name = String(loc.filter((part) => typeof part === 'string').at(-1) ?? 'Input').replaceAll('_', ' ');
+  const reason = type === 'string_pattern_mismatch' ? 'contains characters that aren’t allowed' : msg.replace(/^Value error, /, '');
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${reason}.`;
 }
 
 async function parseError(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { detail?: unknown };
     if (typeof body.detail === 'string') return body.detail;
+    if (Array.isArray(body.detail)) return (body.detail as FieldError[]).map(describeField).join(' ');
   } catch {
     // Non-JSON error body; fall through to the status text.
   }
@@ -36,10 +48,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   // defence, see auth/dependencies.py); a cross-site page can't add it.
   const headers = new Headers(init?.headers);
   headers.set('X-Requested-With', 'places');
-  const response = await fetch(`${BASE}${path}`, { credentials: 'include', ...init, headers });
+  const response = await fetch(path, { credentials: 'include', ...init, headers });
   if (response.status === 401) {
     window.location.assign(loginUrl());
-    throw new ApiError(401, 'Not authenticated');
+    throw new ApiError(401, 'You were signed out. Sign in again to go on.');
   }
   if (!response.ok) {
     throw new ApiError(response.status, await parseError(response));

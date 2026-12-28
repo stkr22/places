@@ -17,6 +17,8 @@ from places.models import AuthKind, AuthSession
 from places.models.base import utcnow
 
 API_TOKEN_MAX_AGE = timedelta(days=90)
+# Can do little, and a worker that stops every few weeks would go unnoticed.
+WORKER_TOKEN_MAX_AGE = timedelta(days=365)
 # "Last used" is shown to people, so hourly is precise enough and spares SQLite
 # a write on every request.
 _LAST_USED_RESOLUTION = timedelta(hours=1)
@@ -73,6 +75,11 @@ async def issue_browser_session(session: AsyncSession, user_id: uuid.UUID, user_
 async def issue_api_token(session: AsyncSession, user_id: uuid.UUID, name: str) -> str:
     """Record an API token and return it; it can't be shown again."""
     return await _issue(session, user_id, AuthKind.API, name, API_TOKEN_MAX_AGE)
+
+
+async def issue_worker_token(session: AsyncSession, user_id: uuid.UUID, name: str) -> str:
+    """Record a token for the provider worker and return it; it can't be shown again."""
+    return await _issue(session, user_id, AuthKind.WORKER, name, WORKER_TOKEN_MAX_AGE)
 
 
 async def authenticate(session: AsyncSession, token: str, kind: AuthKind) -> AuthSession | None:

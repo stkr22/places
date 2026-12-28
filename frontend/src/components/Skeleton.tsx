@@ -3,7 +3,7 @@
 // the very first load and while a Suspense boundary waits.
 
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`animate-pulse rounded-xl bg-line motion-reduce:animate-none ${className}`} />;
+  return <div className={`animate-pulse rounded-xl bg-line ${className}`} />;
 }
 
 export function PageSkeleton() {

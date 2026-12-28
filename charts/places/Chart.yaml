@@ -1,0 +1,14 @@
+apiVersion: v2
+name: places
+description: Self-hosted places app with notes, photos, ratings and a log of visits
+type: application
+version: 0.1.0 # x-release-please-version
+appVersion: "0.1.0" # x-release-please-version
+kubeVersion: ">=1.28.0-0"
+home: https://github.com/stkr22/places
+sources:
+  - https://github.com/stkr22/places
+dependencies:
+  - name: common
+    repository: oci://ghcr.io/bjw-s-labs/helm
+    version: 5.5.2

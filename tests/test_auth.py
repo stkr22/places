@@ -3,6 +3,7 @@
 import uuid
 
 import httpx
+import pytest
 
 from places.auth.session import (
     SESSION_COOKIE_NAME,
@@ -11,6 +12,7 @@ from places.auth.session import (
     verify_flow_token,
     verify_token,
 )
+from places.config import get_settings
 from places.models import AuthKind
 
 
@@ -43,6 +45,18 @@ async def test_me_returns_profile(client: httpx.AsyncClient):
     assert response.status_code == 200
     body = response.json()
     assert body["email"] == "user@example.com"
+    assert body["map_start"] == {"lat": 50, "lon": 10, "zoom": 4}
+
+
+async def test_map_start_comes_from_the_environment(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch):
+    for name, value in (("LAT", "48.1"), ("LON", "11.6"), ("ZOOM", "11")):
+        monkeypatch.setenv(f"MAP_START_{name}", value)
+    get_settings.cache_clear()
+    try:
+        body = (await client.get("/auth/me")).json()
+    finally:
+        get_settings.cache_clear()
+    assert body["map_start"] == {"lat": 48.1, "lon": 11.6, "zoom": 11}
 
 
 def test_flow_token_roundtrip():

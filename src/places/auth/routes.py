@@ -25,7 +25,7 @@ from places.auth.session import (
 )
 from places.config import get_settings
 from places.models import AuthKind, User
-from places.schemas import ApiTokenCreate, ApiTokenRead, AuthSessionRead, UserRead
+from places.schemas import ApiTokenCreate, ApiTokenRead, AuthSessionRead, MapStart, MeRead
 
 logger = logging.getLogger(__name__)
 
@@ -85,8 +85,7 @@ async def dev_login(request: Request, session: SessionDep) -> RedirectResponse:
     """Local-only: provision a demo user and set a session cookie, bypassing OIDC.
 
     Guarded by DEV_AUTH_BYPASS; returns 404 when disabled so the route is inert
-    in any real deployment. Reuses a fixed oidc_sub so seeded demo data attaches
-    to this user.
+    in any real deployment. The fixed oidc_sub makes every login the same user.
     """
     settings = get_settings()
     if not settings.DEV_AUTH_BYPASS:
@@ -134,7 +133,7 @@ async def callback(request: Request, session: SessionDep) -> RedirectResponse:
     display_name = claims.get("name") or claims.get("preferred_username")
     if (not email or not display_name) and tokens.get("access_token"):
         # Zitadel only embeds profile claims in the ID token when configured to;
-        # fall back to the userinfo endpoint like the reference project does.
+        # fall back to the userinfo endpoint.
         userinfo = await client.fetch_userinfo(tokens["access_token"])
         email = email or userinfo.get("email")
         display_name = display_name or userinfo.get("name") or userinfo.get("preferred_username")
@@ -172,10 +171,10 @@ async def logout(request: Request, session: SessionDep) -> RedirectResponse:
     return response
 
 
-@router.get("/me", response_model=UserRead)
+@router.get("/me")
 async def read_me(
     request: Request, response: Response, current_user: CurrentUser, current: CurrentAuth, session: SessionDep
-) -> User:
+) -> MeRead:
     """Return the current user's profile and keep a browser in use signed in.
 
     The web app calls this on every load. Renewing in the auth dependency instead
@@ -185,7 +184,9 @@ async def read_me(
         max_age_seconds = await store.renew(session, current)
         if max_age_seconds is not None:
             _set_session_cookie(response, request.cookies[SESSION_COOKIE_NAME], max_age_seconds)
-    return current_user
+    settings = get_settings()
+    map_start = MapStart(lat=settings.MAP_START_LAT, lon=settings.MAP_START_LON, zoom=settings.MAP_START_ZOOM)
+    return MeRead(**current_user.model_dump(), map_start=map_start)
 
 
 @router.get("/sessions", response_model=list[AuthSessionRead])
@@ -204,8 +205,9 @@ async def revoke_auth_session(session_id: uuid.UUID, current: BrowserSession, se
 
 @router.post("/api-token", response_model=ApiTokenRead, status_code=status.HTTP_201_CREATED)
 async def mint_api_token(payload: ApiTokenCreate, current: BrowserSession, session: SessionDep) -> ApiTokenRead:
-    """Mint a 90-day bearer token for headless API access by the current user.
+    """Mint a bearer token: for 90 days of API access as the current user, or for a year as the provider worker.
 
     Shown only once. Revoke it through DELETE /auth/sessions/{id}.
     """
-    return ApiTokenRead(token=await store.issue_api_token(session, current.user_id, payload.name))
+    issue = store.issue_worker_token if payload.kind == "worker" else store.issue_api_token
+    return ApiTokenRead(token=await issue(session, current.user_id, payload.name))

@@ -2,8 +2,7 @@
 
 Endpoints come from OIDC discovery rather than hardcoded Zitadel paths so the
 issuer can move (or be swapped for another provider) without code changes.
-Discovery and JWKS responses are cached for an hour, mirroring the reference
-project's JWKS client.
+Discovery and JWKS responses are cached for an hour.
 """
 
 import base64

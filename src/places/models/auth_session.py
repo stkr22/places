@@ -15,6 +15,8 @@ class AuthKind(StrEnum):
 
     BROWSER = "browser"
     API = "api"
+    # For the provider worker: reaches only the routes made for it.
+    WORKER = "worker"
 
 
 class AuthSession(SQLModel, table=True):

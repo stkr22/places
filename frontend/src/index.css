@@ -1,47 +1,70 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/sofia-sans/wght.css';
+@import '@fontsource-variable/sofia-sans-condensed/wght.css';
 
-/* Design tokens. Every colour in the UI goes through these, so dark mode is a
+/* The look follows the enamel house-number plates of German streets: cobalt with
+   a white inner line. Only ratings, pins and category signs are plates. Everything
+   else stays quiet, so that they, the photos and the map stand out.
+
+   Design tokens. Every colour in the UI goes through these, so dark mode is a
    second set of values rather than a dark: variant on every element. */
 :root {
   color-scheme: light dark;
-  --canvas: #f3f5f8;
+  --canvas: #f1f4f7;
   --surface: #ffffff;
-  --sunken: #e7ebf1;
-  --line: #d9dfe8;
-  --line-strong: #b7c1cf;
-  --ink: #1b2430;
-  --muted: #566274;
-  --faint: #6f7b8c;
-  --accent: #1f5fa8;
-  --accent-strong: #184b85;
+  --sunken: #e4eaf0;
+  --line: #d5dde6;
+  --line-strong: #8795a9;
+  --ink: #15213b;
+  --muted: #4d5b75;
+  --faint: #67748c;
+  --accent: #1b3f94;
+  --accent-strong: #142f70;
+  --accent-soft: #e0e8f8;
   --on-accent: #ffffff;
-  --danger: #b42a1f;
-  --warn: #94600a;
-  --inverse: #1b2430;
-  --on-inverse: #f3f5f8;
+  --plate: #1b3f94;
+  --on-plate: #ffffff;
+  --sun: #e5a50a;
+  --good: #23744a;
+  --danger: #b3261e;
+  --warn: #8a5a00;
+  --inverse: #15213b;
+  --on-inverse: #f1f4f7;
+  --shade: 21 33 59;
+  /* Outline of controls on the map. In the dark a shadow alone doesn't lift them off it. */
+  --float-line: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --canvas: #10151c;
-    --surface: #18202a;
-    --sunken: #212b38;
-    --line: #2a3646;
-    --line-strong: #3d4d62;
-    --ink: #e4e9f0;
-    --muted: #a0adbe;
-    --faint: #7f8da0;
-    --accent: #86b8f0;
-    --accent-strong: #a6cbf5;
-    --on-accent: #0f1a27;
-    --danger: #ff8f84;
-    --warn: #e8b95c;
-    --inverse: #e4e9f0;
-    --on-inverse: #18202a;
+    --canvas: #0f1728;
+    --surface: #18223a;
+    --sunken: #22304d;
+    --line: #2b3a59;
+    --line-strong: #5c709a;
+    --ink: #e8edf7;
+    --muted: #a9b6cf;
+    --faint: #8896b3;
+    --accent: #9dbaff;
+    --accent-strong: #bccfff;
+    --accent-soft: #24365f;
+    --on-accent: #0f1c3d;
+    --plate: #2b56bd;
+    --on-plate: #ffffff;
+    --sun: #f3be3c;
+    --good: #7fd3a4;
+    --danger: #ff9389;
+    --warn: #ecbf62;
+    --inverse: #e8edf7;
+    --on-inverse: #18223a;
+    --shade: 0 0 0;
+    --float-line: #4a5d84;
   }
 }
 
 @theme inline {
+  --font-sans: 'Sofia Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sign: 'Sofia Sans Condensed Variable', 'Sofia Sans Variable', ui-sans-serif, sans-serif;
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-sunken: var(--sunken);
@@ -52,35 +75,85 @@
   --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
   --color-on-accent: var(--on-accent);
+  --color-plate: var(--plate);
+  --color-on-plate: var(--on-plate);
+  --color-sun: var(--sun);
+  --color-good: var(--good);
   --color-danger: var(--danger);
   --color-warn: var(--warn);
   --color-inverse: var(--inverse);
   --color-on-inverse: var(--on-inverse);
+  --color-float-line: var(--float-line);
+  --shadow-float: 0 1px 2px rgb(var(--shade) / 0.12), 0 6px 20px rgb(var(--shade) / 0.16);
+  --shadow-sheet: 0 -4px 24px rgb(var(--shade) / 0.18);
 }
 
 @layer base {
   html {
     background: var(--canvas);
     color: var(--ink);
+    /* Sofia Sans runs small; this also keeps iOS from zooming into inputs. */
+    font-size: 17px;
+    -webkit-tap-highlight-color: transparent;
   }
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+  dialog {
+    color: inherit;
+  }
+  button,
+  summary,
+  [role='button'] {
+    cursor: pointer;
+  }
+  button {
+    touch-action: manipulation;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-spin,
+    .animate-pulse {
+      animation: none !important;
+    }
+  }
 }
 
 @utility btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 @utility btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 py-2 font-medium text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50;
 }
 
-/* Square, icon-only control with a 40px tap target (the icon itself stays 16px). */
+@utility btn-danger {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 font-medium text-danger hover:bg-sunken disabled:opacity-50;
+}
+
+/* Square, icon-only control with a full-size tap target. */
 @utility btn-icon {
-  @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-faint hover:bg-sunken hover:text-ink disabled:opacity-50;
+  @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-sunken hover:text-ink disabled:opacity-50;
+}
+
+/* Round control that floats on the map or on a photo. */
+@utility btn-float {
+  @apply inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-float-line bg-surface text-ink shadow-float hover:bg-sunken;
+}
+
+@utility chip {
+  @apply inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-3.5 text-[0.95rem] font-medium text-ink hover:border-line-strong;
+
+  &[aria-pressed='true'],
+  &[aria-checked='true'] {
+    @apply border-accent bg-accent text-on-accent;
+  }
+}
+
+@utility field {
+  @apply min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-ink placeholder:text-faint focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent;
 }
 
 @utility card {
@@ -88,5 +161,73 @@
 }
 
 @utility page-title {
-  @apply text-3xl font-semibold text-ink;
+  @apply font-sign text-4xl font-bold leading-tight text-ink;
+}
+
+@utility section-title {
+  @apply font-sign text-2xl font-bold leading-tight text-ink;
+}
+
+/* An enamel sign: the white line sits just inside the edge. */
+@utility plate {
+  @apply inline-flex shrink-0 items-center justify-center bg-plate font-sign font-bold text-on-plate;
+  box-shadow: inset 0 0 0 2px var(--plate-color, var(--plate)), inset 0 0 0 3.5px rgb(255 255 255 / 0.9);
+  background-color: var(--plate-color, var(--plate));
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(var(--shade) / 0.45);
+}
+
+.maplibregl-map {
+  font: inherit;
+}
+/* One class more than MapLibre's own rules, which load later. */
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  background: var(--surface);
+  color: var(--muted);
+  font: 0.75rem/1.6 'Sofia Sans Variable', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .maplibregl-map .maplibregl-ctrl-attrib-button {
+    background-color: transparent;
+    filter: invert(1);
+  }
+  .maplibregl-map .maplibregl-ctrl-zoom-in,
+  .maplibregl-map .maplibregl-ctrl-zoom-out {
+    filter: invert(1);
+  }
+}
+/* On phones the results sheet covers the lower edge, but the credit has to stay readable. */
+@media (width < 48rem) {
+  .results-map .maplibregl-ctrl-bottom-left {
+    bottom: 9.25rem;
+    right: 4.5rem;
+  }
+}
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+.own-position {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 3px solid white;
+  background: #1a73e8;
+  box-shadow: 0 0 0 8px rgb(26 115 232 / 0.2), 0 1px 4px rgb(0 0 0 / 0.4);
+}
+.origin-point {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 5px solid var(--inverse);
+  background: var(--on-inverse);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
 }

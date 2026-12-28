@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from places.config import ENV_FILE_VARIABLE, Settings, get_settings
+from places.worker.config import WorkerSettings
 
 KEY = "k" * 32
 
@@ -59,3 +60,18 @@ def test_dotenv_file_can_be_disabled(tmp_path, monkeypatch: pytest.MonkeyPatch):
         assert get_settings().OIDC_ISSUER_URL == ""
     finally:
         get_settings.cache_clear()
+
+
+def test_secrets_do_not_leak_through_errors(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("SESSION_SECRET_KEY", raising=False)
+    monkeypatch.setenv("OIDC_CLIENT_SECRET", "oidc-secret")
+    with pytest.raises(ValidationError) as missing:
+        Settings(_env_file=None)
+    with pytest.raises(ValidationError) as short:
+        Settings(_env_file=None, SESSION_SECRET_KEY="too-short")
+    monkeypatch.setenv("BATCH_SIZE", "many")
+    monkeypatch.setenv("PLACES_WORKER_TOKEN", "worker-secret")
+    with pytest.raises(ValidationError) as worker:
+        WorkerSettings(_env_file=None)
+    text = f"{missing.value} {short.value} {worker.value}"
+    assert not any(secret in text for secret in ("oidc-secret", "too-short", "worker-secret"))

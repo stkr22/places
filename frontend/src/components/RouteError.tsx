@@ -25,19 +25,21 @@ export function RouteError() {
   const handle = useMatches().at(-1)?.handle as RouteHandle | undefined;
   const what = handle?.what ?? 'page';
   const notFound = (error instanceof ApiError || isRouteErrorResponse(error)) && error.status === 404;
-  const staleBuild = isChunkLoadError(error);
+  // Without a connection, reloading would lose the app.
+  const offline = !navigator.onLine;
+  const staleBuild = isChunkLoadError(error) && !offline;
 
   return (
-    <div role="alert" className="card mx-auto mt-16 flex max-w-md flex-col items-center gap-3 p-8 text-center">
+    <div role="alert" className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 p-8 text-center">
       {notFound ? <SearchX className="h-10 w-10 text-faint" /> : <TriangleAlert className="h-10 w-10 text-warn" />}
       <p className="font-medium">
         {notFound
           ? `This ${what} doesn't exist (any more).`
           : staleBuild
             ? 'A new version of Places is available.'
-            : `Couldn't load this ${what}.`}
+            : `Couldn't load this ${what}.${offline ? ' Check your connection.' : ''}`}
       </p>
-      {!notFound && !staleBuild && error instanceof Error && <p className="text-sm text-muted">{error.message}</p>}
+      {!notFound && !staleBuild && !offline && error instanceof Error && <p className="text-sm text-muted">{error.message}</p>}
       <div className="flex gap-2">
         {staleBuild ? (
           <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
@@ -68,7 +70,7 @@ export function RouteError() {
 
 export function NotFoundPage() {
   return (
-    <div className="card mx-auto mt-16 flex max-w-md flex-col items-center gap-3 p-8 text-center">
+    <div className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 p-8 text-center">
       <p className="font-medium">This page doesn&apos;t exist.</p>
       <Link to="/" className="btn-secondary">
         Back to home

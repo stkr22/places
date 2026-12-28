@@ -36,8 +36,7 @@ export interface paths {
          * @description Local-only: provision a demo user and set a session cookie, bypassing OIDC.
          *
          *     Guarded by DEV_AUTH_BYPASS; returns 404 when disabled so the route is inert
-         *     in any real deployment. Reuses a fixed oidc_sub so seeded demo data attaches
-         *     to this user.
+         *     in any real deployment. The fixed oidc_sub makes every login the same user.
          */
         get: operations["dev_login_auth_dev_login_get"];
         put?: never;
@@ -162,11 +161,655 @@ export interface paths {
         put?: never;
         /**
          * Mint Api Token
-         * @description Mint a 90-day bearer token for headless API access by the current user.
+         * @description Mint a bearer token: for 90 days of API access as the current user, or for a year as the provider worker.
          *
          *     Shown only once. Revoke it through DELETE /auth/sessions/{id}.
          */
         post: operations["mint_api_token_auth_api_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search
+         * @description Return matching places in order.
+         */
+        get: operations["search_api_v1_places_get"];
+        put?: never;
+        /**
+         * Create
+         * @description Add a place.
+         */
+        post: operations["create_api_v1_places_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Similar
+         * @description Return stored places that a new one might duplicate.
+         */
+        get: operations["similar_api_v1_places_similar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read
+         * @description Return everything about a place.
+         */
+        get: operations["read_api_v1_places__place_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete
+         * @description Delete a place with its visits and photos.
+         */
+        delete: operations["delete_api_v1_places__place_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update
+         * @description Change the given fields of a place.
+         */
+        patch: operations["update_api_v1_places__place_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log Visit
+         * @description Log a visit, or add to the one already logged for that day.
+         */
+        post: operations["log_visit_api_v1_places__place_id__visits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/visits/{visit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete
+         * @description Delete a visit; its photos stay with the place.
+         */
+        delete: operations["delete_api_v1_visits__visit_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update
+         * @description Change the given fields of a visit.
+         */
+        patch: operations["update_api_v1_visits__visit_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload
+         * @description Add a photo to a place.
+         */
+        post: operations["upload_api_v1_places__place_id__photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order
+         * @description Put the photos of a place in order. The first one is its cover.
+         */
+        put: operations["order_api_v1_places__place_id__photos_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete
+         * @description Delete a photo.
+         */
+        delete: operations["delete_api_v1_photos__photo_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update
+         * @description Change the caption.
+         */
+        patch: operations["update_api_v1_photos__photo_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/photos/{photo_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Image
+         * @description Return the photo.
+         */
+        get: operations["image_api_v1_photos__photo_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/photos/{photo_id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thumbnail
+         * @description Return a small version of the photo.
+         */
+        get: operations["thumbnail_api_v1_photos__photo_id__thumbnail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Categories
+         * @description Return all categories.
+         */
+        get: operations["list_categories_api_v1_categories_get"];
+        put?: never;
+        /**
+         * Create
+         * @description Add a category.
+         */
+        post: operations["create_api_v1_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete
+         * @description Delete a category that no place uses.
+         */
+        delete: operations["delete_api_v1_categories__category_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update
+         * @description Change the given fields of a category.
+         */
+        patch: operations["update_api_v1_categories__category_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tags
+         * @description Return all tags in use, the most common first.
+         */
+        get: operations["list_tags_api_v1_tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Collections
+         * @description Return all collections.
+         */
+        get: operations["list_collections_api_v1_collections_get"];
+        put?: never;
+        /**
+         * Create
+         * @description Add an empty collection.
+         */
+        post: operations["create_api_v1_collections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read
+         * @description Return a collection with its places in order.
+         */
+        get: operations["read_api_v1_collections__collection_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete
+         * @description Delete a collection; its places stay.
+         */
+        delete: operations["delete_api_v1_collections__collection_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update
+         * @description Rename or describe a collection.
+         */
+        patch: operations["update_api_v1_collections__collection_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/collections/{collection_id}/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Places
+         * @description Replace the content of a collection, in the given order.
+         */
+        put: operations["set_places_api_v1_collections__collection_id__places_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collection_id}/places/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add Place
+         * @description Append a place.
+         */
+        put: operations["add_place_api_v1_collections__collection_id__places__place_id__put"];
+        post?: never;
+        /**
+         * Remove Place
+         * @description Take a place out of a collection.
+         */
+        delete: operations["remove_place_api_v1_collections__collection_id__places__place_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lookup
+         * @description Return places and addresses with this name, preferring those near the stored places.
+         */
+        get: operations["lookup_api_v1_lookup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup/area": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lookup Area
+         * @description Return the city or region with this name around the point, or null if it has no borders.
+         */
+        get: operations["lookup_area_api_v1_lookup_area_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description Read a file from Google Takeout without storing anything.
+         */
+        post: operations["preview_api_v1_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply
+         * @description Store confirmed entries.
+         */
+        post: operations["apply_api_v1_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/places.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export All
+         * @description Download all data except the photo files.
+         */
+        get: operations["export_all_api_v1_export_places_json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/places.geojson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Geojson
+         * @description Download the places as GeoJSON.
+         */
+        get: operations["export_geojson_api_v1_export_places_geojson_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worker/{provider}/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Due
+         * @description Return places the worker should check now.
+         */
+        get: operations["due_api_v1_worker__provider__due_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worker/{provider}/places/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Report
+         * @description Store what a provider says about a place. A person's decision made in the meantime wins.
+         */
+        put: operations["report_api_v1_worker__provider__places__place_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/unclear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unclear
+         * @description Return places whose entry at a provider needs a decision.
+         */
+        get: operations["unclear_api_v1_matches_unclear_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/matches/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decide
+         * @description Settle an unclear match.
+         */
+        put: operations["decide_api_v1_places__place_id__matches__provider__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description Ask the providers about a place again.
+         */
+        post: operations["refresh_api_v1_places__place_id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Areas
+         * @description Return the stored areas by name.
+         */
+        get: operations["list_areas_api_v1_areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/areas/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reload Areas
+         * @description Fetch the borders of all stored areas again.
+         */
+        post: operations["reload_areas_api_v1_areas_reload_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -184,6 +827,12 @@ export interface components {
         ApiTokenCreate: {
             /** Name */
             name: string;
+            /**
+             * Kind
+             * @default api
+             * @enum {string}
+             */
+            kind: "api" | "worker";
         };
         /**
          * ApiTokenRead
@@ -194,11 +843,44 @@ export interface components {
             token: string;
         };
         /**
+         * AreaListing
+         * @description A stored area.
+         */
+        AreaListing: {
+            /**
+             * Id
+             * @description Its entry in OpenStreetMap; the search takes it as area.
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+        };
+        /**
+         * AreaRead
+         * @description A city, region or country whose borders are known.
+         */
+        AreaRead: {
+            /**
+             * Id
+             * @description Its entry in OpenStreetMap; the search takes it as area.
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * AuthKind
          * @description What a credential is for; also decides how it may be presented.
          * @enum {string}
          */
-        AuthKind: "browser" | "api";
+        AuthKind: "browser" | "api" | "worker";
         /**
          * AuthSessionRead
          * @description A signed-in browser or an API token.
@@ -227,16 +909,533 @@ export interface components {
             /** Current */
             current: boolean;
         };
+        /** Body_preview_api_v1_import_preview_post */
+        Body_preview_api_v1_import_preview_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_upload_api_v1_places__place_id__photos_post */
+        Body_upload_api_v1_places__place_id__photos_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Visit Id */
+            visit_id?: string | null;
+        };
+        /**
+         * Candidate
+         * @description A possible match for a name or an address.
+         */
+        Candidate: {
+            /** Name */
+            name: string;
+            /** Address */
+            address: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Timezone */
+            timezone: string;
+        };
+        /**
+         * CategoryCreate
+         * @description A new category.
+         */
+        CategoryCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Icon
+             * @default map-pin
+             */
+            icon: string;
+            /**
+             * Color
+             * @default #5b6b7f
+             */
+            color: string;
+        };
+        /**
+         * CategoryRead
+         * @description A category with the number of its places.
+         */
+        CategoryRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Icon */
+            icon: string;
+            /** Color */
+            color: string;
+            /** Place Count */
+            place_count: number;
+        };
+        /**
+         * CategoryRef
+         * @description What a place shows about its category.
+         */
+        CategoryRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Icon */
+            icon: string;
+            /** Color */
+            color: string;
+        };
+        /**
+         * CategoryUpdate
+         * @description Changes to a category; fields left out stay.
+         */
+        CategoryUpdate: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Icon
+             * @default
+             */
+            icon: string;
+            /**
+             * Color
+             * @default
+             */
+            color: string;
+        };
+        /**
+         * CollectionCreate
+         * @description A new collection.
+         */
+        CollectionCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /**
+         * CollectionPlaces
+         * @description The complete content of a collection, in order.
+         */
+        CollectionPlaces: {
+            /** Place Ids */
+            place_ids: string[];
+        };
+        /**
+         * CollectionRead
+         * @description A collection with its places in order.
+         */
+        CollectionRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            parent: components["schemas"]["CollectionRef"] | null;
+            /** Children */
+            children: components["schemas"]["CollectionSummary"][];
+            /** Places */
+            places: components["schemas"]["PlaceSummary"][];
+            /**
+             * Places In Children
+             * @description Those that are not in places as well.
+             */
+            places_in_children: components["schemas"]["PlaceSummary"][];
+        };
+        /**
+         * CollectionRef
+         * @description What a place shows about a collection it is in.
+         */
+        CollectionRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * CollectionSummary
+         * @description A collection in the overview.
+         */
+        CollectionSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /**
+             * Place Count
+             * @description Including the places of the collections in it.
+             */
+            place_count: number;
+            /** Cover Photo Ids */
+            cover_photo_ids: string[];
+        };
+        /**
+         * CollectionUpdate
+         * @description Changes to a collection; fields left out stay.
+         */
+        CollectionUpdate: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /**
+         * Description
+         * @description A text about a place that someone else wrote, with its author.
+         */
+        Description: {
+            /** Text */
+            text: string;
+            /**
+             * Author
+             * @description Such as "Wikipedia".
+             * @default
+             */
+            author: string;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+        };
+        /**
+         * DishInput
+         * @description Something from the menu.
+         */
+        DishInput: {
+            /** Name */
+            name: string;
+            /** Liked */
+            liked?: boolean | null;
+            /**
+             * Remark
+             * @default
+             */
+            remark: string;
+        };
+        /**
+         * DishRead
+         * @description A stored dish.
+         */
+        DishRead: {
+            /** Name */
+            name: string;
+            /** Liked */
+            liked: boolean | null;
+            /** Remark */
+            remark: string;
+        };
+        /**
+         * DuePlace
+         * @description A place the worker should check.
+         */
+        DuePlace: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Other Names
+             * @description From other providers.
+             * @default []
+             */
+            other_names: string[];
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * External Id
+             * @description The linked entry; empty means that it has to be found first.
+             */
+            external_id: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
-         * UserRead
-         * @description Public profile of the current user.
+         * HoursInUse
+         * @description The opening hours that count for a place.
          */
-        UserRead: {
+        HoursInUse: {
+            /**
+             * Source
+             * @description "manual", "website", or the name of a provider such as "osm".
+             */
+            source: string;
+            /** @description Null if only the text is known. */
+            week: components["schemas"]["OpeningHours-Output"] | null;
+            /** Text */
+            text: string;
+            /** Source Url */
+            source_url: string;
+            /**
+             * As Of
+             * @description When the source last checked them, or else when they were fetched.
+             */
+            as_of: string | null;
+            /**
+             * Disputed
+             * @description Whether another source clearly disagrees; suggest checking them.
+             */
+            disputed: boolean;
+            /** Others */
+            others: components["schemas"]["HoursVersion"][];
+        };
+        /**
+         * HoursVersion
+         * @description Opening hours from one source.
+         */
+        HoursVersion: {
+            /**
+             * Source
+             * @description "manual", "website", or the name of a provider such as "osm".
+             */
+            source: string;
+            /** @description Null if only the text is known. */
+            week: components["schemas"]["OpeningHours-Output"] | null;
+            /** Text */
+            text: string;
+            /** Source Url */
+            source_url: string;
+            /**
+             * As Of
+             * @description When the source last checked them, or else when they were fetched.
+             */
+            as_of: string | null;
+        };
+        /**
+         * ImportEntry
+         * @description A place found in an export from Google.
+         */
+        ImportEntry: {
+            /** Name */
+            name: string;
+            /** Address */
+            address: string;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+            /** Notes */
+            notes: string;
+            /** Stars */
+            stars: number | null;
+            /** Visited On */
+            visited_on: string | null;
+            /** Existing Place */
+            existing_place?: string | null;
+            /** Similar Place */
+            similar_place?: string | null;
+        };
+        /**
+         * ImportItem
+         * @description A confirmed entry.
+         */
+        ImportItem: {
+            /** Name */
+            name: string;
+            /**
+             * Address
+             * @default
+             */
+            address: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "visited" | "explore";
+            /** Stars */
+            stars?: number | null;
+            /** Visited On */
+            visited_on?: string | null;
+        };
+        /**
+         * ImportPreview
+         * @description What a file contains, before anything is stored.
+         */
+        ImportPreview: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "starred" | "reviews" | "list";
+            /** Entries */
+            entries: components["schemas"]["ImportEntry"][];
+            /**
+             * Skipped
+             * @description Entries without a usable name or position.
+             */
+            skipped: number;
+        };
+        /**
+         * ImportRequest
+         * @description Confirmed entries, and optionally the collection to put them in.
+         */
+        ImportRequest: {
+            /** Items */
+            items: components["schemas"]["ImportItem"][];
+            /**
+             * Collection
+             * @default
+             */
+            collection: string;
+        };
+        /**
+         * ImportResult
+         * @description What an import changed.
+         */
+        ImportResult: {
+            /** Places Added */
+            places_added: number;
+            /** Visits Added */
+            visits_added: number;
+            /** Unchanged */
+            unchanged: number;
+        };
+        /**
+         * MapLinks
+         * @description Links to map apps.
+         */
+        MapLinks: {
+            /** Google */
+            google: string;
+            /** Google Directions */
+            google_directions: string;
+            /** Apple */
+            apple: string;
+            /** Apple Directions */
+            apple_directions: string;
+        };
+        /**
+         * MapStart
+         * @description What the map shows until there are places or an earlier view.
+         */
+        MapStart: {
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Zoom */
+            zoom: number;
+        };
+        /**
+         * MatchCandidate
+         * @description An entry at a provider that may be the place.
+         */
+        MatchCandidate: {
+            /** External Id */
+            external_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Distance M */
+            distance_m: number;
+        };
+        /**
+         * MatchDecision
+         * @description A person's choice; null means that none of the entries is this place.
+         */
+        MatchDecision: {
+            /** External Id */
+            external_id: string | null;
+        };
+        /**
+         * MatchRead
+         * @description How a place is linked to a provider.
+         */
+        MatchRead: {
+            /** Provider */
+            provider: string;
+            status: components["schemas"]["MatchStatus"];
+            /** External Id */
+            external_id: string;
+            /** Candidates */
+            candidates: components["schemas"]["MatchCandidate"][];
+            /** Checked At */
+            checked_at: string | null;
+        };
+        /**
+         * MatchStatus
+         * @description How sure it is which entry at a provider is the place.
+         * @enum {string}
+         */
+        MatchStatus: "linked" | "unclear" | "not_found" | "rejected";
+        /**
+         * MeRead
+         * @description The current user, with the settings the web app needs before its first page.
+         */
+        MeRead: {
             /**
              * Id
              * Format: uuid
@@ -246,11 +1445,1006 @@ export interface components {
             email: string;
             /** Display Name */
             display_name: string;
+            map_start: components["schemas"]["MapStart"];
+        };
+        /**
+         * OpenRange
+         * @description One stretch of opening hours. A close that is not after the open means the next day.
+         */
+        "OpenRange-Input": {
+            /**
+             * Open
+             * @example 18:00
+             */
+            open: string;
+            /**
+             * Close
+             * @example 18:00
+             */
+            close: string;
+        };
+        /**
+         * OpenRange
+         * @description One stretch of opening hours. A close that is not after the open means the next day.
+         */
+        "OpenRange-Output": {
+            /**
+             * Open
+             * @example 18:00
+             */
+            open: string;
+            /**
+             * Close
+             * @example 18:00
+             */
+            close: string;
+        };
+        /**
+         * OpeningHours
+         * @description Opening hours per weekday. A weekday without ranges is closed.
+         */
+        "OpeningHours-Input": {
+            /**
+             * Mon
+             * @default []
+             */
+            mon: components["schemas"]["OpenRange-Input"][];
+            /**
+             * Tue
+             * @default []
+             */
+            tue: components["schemas"]["OpenRange-Input"][];
+            /**
+             * Wed
+             * @default []
+             */
+            wed: components["schemas"]["OpenRange-Input"][];
+            /**
+             * Thu
+             * @default []
+             */
+            thu: components["schemas"]["OpenRange-Input"][];
+            /**
+             * Fri
+             * @default []
+             */
+            fri: components["schemas"]["OpenRange-Input"][];
+            /**
+             * Sat
+             * @default []
+             */
+            sat: components["schemas"]["OpenRange-Input"][];
+            /**
+             * Sun
+             * @default []
+             */
+            sun: components["schemas"]["OpenRange-Input"][];
+        };
+        /**
+         * OpeningHours
+         * @description Opening hours per weekday. A weekday without ranges is closed.
+         */
+        "OpeningHours-Output": {
+            /**
+             * Mon
+             * @default []
+             */
+            mon: components["schemas"]["OpenRange-Output"][];
+            /**
+             * Tue
+             * @default []
+             */
+            tue: components["schemas"]["OpenRange-Output"][];
+            /**
+             * Wed
+             * @default []
+             */
+            wed: components["schemas"]["OpenRange-Output"][];
+            /**
+             * Thu
+             * @default []
+             */
+            thu: components["schemas"]["OpenRange-Output"][];
+            /**
+             * Fri
+             * @default []
+             */
+            fri: components["schemas"]["OpenRange-Output"][];
+            /**
+             * Sat
+             * @default []
+             */
+            sat: components["schemas"]["OpenRange-Output"][];
+            /**
+             * Sun
+             * @default []
+             */
+            sun: components["schemas"]["OpenRange-Output"][];
+        };
+        /**
+         * OriginUsed
+         * @description Where distances were measured from.
+         */
+        OriginUsed: {
+            /** Name */
+            name: string | null;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Alternatives
+             * @description Other matches for the name, in case the first one is wrong.
+             */
+            alternatives: string[];
+        };
+        /**
+         * PhotoOrder
+         * @description Photos of a place in order. The first one is the cover.
+         */
+        PhotoOrder: {
+            /** Photo Ids */
+            photo_ids: string[];
+        };
+        /**
+         * PhotoRead
+         * @description A photo. The files are at /api/v1/photos/{id}/image and /thumbnail.
+         */
+        PhotoRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Place Id
+             * Format: uuid
+             */
+            place_id: string;
+            /** Visit Id */
+            visit_id: string | null;
+            /** Caption */
+            caption: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /**
+         * PhotoUpdate
+         * @description Changes to a photo; fields left out stay.
+         */
+        PhotoUpdate: {
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+        };
+        /**
+         * PlaceCreate
+         * @description A new place.
+         */
+        PlaceCreate: {
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Address
+             * @default
+             */
+            address: string;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Website
+             * @default
+             */
+            website: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            opening_hours?: components["schemas"]["OpeningHours-Input"] | null;
+            /**
+             * Hours Checked On
+             * @description When the opening_hours were last known to be right. Set by itself when they change; give today's date to confirm them.
+             */
+            hours_checked_on?: string | null;
+            /**
+             * Flag
+             * @description What may be wrong about this entry; an empty text gives no reason. Null once it is settled.
+             */
+            flag?: string | null;
+            /**
+             * Closed
+             * @description "for_good", "for_now" such as during a renovation, or null if it is not closed.
+             */
+            closed?: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description With closed for_now: the first day it is open again. Null if unknown.
+             */
+            reopens_on?: string | null;
+            /**
+             * Opening Hours Note
+             * @default
+             */
+            opening_hours_note: string;
+            /**
+             * Timezone
+             * @default
+             */
+            timezone: string;
+            /**
+             * Price Level
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that.
+             */
+            price_level?: number | null;
+            /**
+             * Reservation Url
+             * @default
+             */
+            reservation_url: string;
+            /**
+             * Reservation Hint
+             * @default
+             */
+            reservation_hint: string;
+            /**
+             * Google Place Id
+             * @default
+             */
+            google_place_id: string;
+            /**
+             * Google Maps Url
+             * @default
+             */
+            google_maps_url: string;
+            /**
+             * Apple Maps Url
+             * @default
+             */
+            apple_maps_url: string;
+            /**
+             * Osm Id
+             * @description The entry in OpenStreetMap, as link or id. Empty: found by itself.
+             * @default
+             */
+            osm_id: string;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+        };
+        /**
+         * PlaceRead
+         * @description Everything about a place.
+         */
+        PlaceRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Address */
+            address: string;
+            category: components["schemas"]["CategoryRef"];
+            /** Tags */
+            tags: string[];
+            /**
+             * Price Level
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that. Null if unknown.
+             */
+            price_level: number | null;
+            /**
+             * Rating Average
+             * @description Mean of all ratings by everyone.
+             */
+            rating_average: number | null;
+            /**
+             * Rating Last
+             * @description Mean of the ratings on the newest rated visit.
+             */
+            rating_last: number | null;
+            /**
+             * Rating Mine
+             * @description The current user's rating on their newest rated visit.
+             */
+            rating_mine: number | null;
+            /** Rating Count */
+            rating_count: number;
+            /**
+             * Liked
+             * @description Whether the current user liked it, going by rating_mine.
+             */
+            liked: boolean;
+            /** Visit Count */
+            visit_count: number;
+            /**
+             * Last Visit
+             * @description Null if never visited or if no visit has a date.
+             */
+            last_visit: string | null;
+            /** Liked Dishes */
+            liked_dishes: string[];
+            /** Cover Photo Id */
+            cover_photo_id: string | null;
+            /**
+             * Open Now
+             * @description Null if the opening hours are unknown.
+             */
+            open_now: boolean | null;
+            /**
+             * Hours Source
+             * @description Where the opening hours in use come from.
+             */
+            hours_source: string | null;
+            /** Hours As Of */
+            hours_as_of: string | null;
+            /** Hours Disputed */
+            hours_disputed: boolean;
+            /**
+             * Provider Tags
+             * @description Tags from outside sources, such as the cuisine.
+             */
+            provider_tags: string[];
+            /**
+             * Closed Permanently
+             * @description Whether an outside source reports the place closed for good.
+             */
+            closed_permanently: boolean;
+            /**
+             * Closed
+             * @description Whether it is closed today, going by a person. Null as well once the day of reopening has come.
+             */
+            closed: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description The day it opens again after being closed for_now; null if unknown.
+             */
+            reopens_on: string | null;
+            /**
+             * Flag
+             * @description What a person doubts about the entry; null if nothing.
+             */
+            flag: string | null;
+            /**
+             * Review
+             * @description What needs a look: "flag", "hours" (a newer source disagrees), "match" (several entries fit) or "reopening" (the day it should open again has come: ask whether it did).
+             */
+            review: ("flag" | "hours" | "match" | "reopening")[];
+            links: components["schemas"]["MapLinks"];
+            /** Notes */
+            notes: string;
+            /** Website */
+            website: string;
+            /** Phone */
+            phone: string;
+            opening_hours: components["schemas"]["OpeningHours-Output"] | null;
+            /** Hours Checked On */
+            hours_checked_on: string | null;
+            /** Opening Hours Note */
+            opening_hours_note: string;
+            /** Timezone */
+            timezone: string;
+            /** Reservation Url */
+            reservation_url: string;
+            /** Reservation Hint */
+            reservation_hint: string;
+            /** Google Place Id */
+            google_place_id: string;
+            /** Google Maps Url */
+            google_maps_url: string;
+            /** Apple Maps Url */
+            apple_maps_url: string;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Visits */
+            visits: components["schemas"]["VisitRead"][];
+            /** Photos */
+            photos: components["schemas"]["PhotoRead"][];
+            /** Collections */
+            collections: components["schemas"]["CollectionRef"][];
+            /**
+             * Suggested Collections
+             * @description Others that likely fit, going by places close by.
+             */
+            suggested_collections: components["schemas"]["CollectionRef"][];
+            /** @description The opening hours that count, with their source and date. */
+            hours_in_use: components["schemas"]["HoursInUse"] | null;
+            /**
+             * Website In Use
+             * @description As entered, or else from an outside source.
+             */
+            website_in_use: string;
+            /**
+             * Phone In Use
+             * @description As entered, or else from an outside source.
+             */
+            phone_in_use: string;
+            /** @description From an outside source; the person's own words are in notes. */
+            description: components["schemas"]["Description"] | null;
+            /**
+             * Reviews Url
+             * @description A page with other people's reviews.
+             */
+            reviews_url: string;
+            /** Matches */
+            matches: components["schemas"]["MatchRead"][];
+        };
+        /**
+         * PlaceResult
+         * @description A place found by a search.
+         */
+        PlaceResult: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Address */
+            address: string;
+            category: components["schemas"]["CategoryRef"];
+            /** Tags */
+            tags: string[];
+            /**
+             * Price Level
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that. Null if unknown.
+             */
+            price_level: number | null;
+            /**
+             * Rating Average
+             * @description Mean of all ratings by everyone.
+             */
+            rating_average: number | null;
+            /**
+             * Rating Last
+             * @description Mean of the ratings on the newest rated visit.
+             */
+            rating_last: number | null;
+            /**
+             * Rating Mine
+             * @description The current user's rating on their newest rated visit.
+             */
+            rating_mine: number | null;
+            /** Rating Count */
+            rating_count: number;
+            /**
+             * Liked
+             * @description Whether the current user liked it, going by rating_mine.
+             */
+            liked: boolean;
+            /** Visit Count */
+            visit_count: number;
+            /**
+             * Last Visit
+             * @description Null if never visited or if no visit has a date.
+             */
+            last_visit: string | null;
+            /** Liked Dishes */
+            liked_dishes: string[];
+            /** Cover Photo Id */
+            cover_photo_id: string | null;
+            /**
+             * Open Now
+             * @description Null if the opening hours are unknown.
+             */
+            open_now: boolean | null;
+            /**
+             * Hours Source
+             * @description Where the opening hours in use come from.
+             */
+            hours_source: string | null;
+            /** Hours As Of */
+            hours_as_of: string | null;
+            /** Hours Disputed */
+            hours_disputed: boolean;
+            /**
+             * Provider Tags
+             * @description Tags from outside sources, such as the cuisine.
+             */
+            provider_tags: string[];
+            /**
+             * Closed Permanently
+             * @description Whether an outside source reports the place closed for good.
+             */
+            closed_permanently: boolean;
+            /**
+             * Closed
+             * @description Whether it is closed today, going by a person. Null as well once the day of reopening has come.
+             */
+            closed: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description The day it opens again after being closed for_now; null if unknown.
+             */
+            reopens_on: string | null;
+            /**
+             * Flag
+             * @description What a person doubts about the entry; null if nothing.
+             */
+            flag: string | null;
+            /**
+             * Review
+             * @description What needs a look: "flag", "hours" (a newer source disagrees), "match" (several entries fit) or "reopening" (the day it should open again has come: ask whether it did).
+             */
+            review: ("flag" | "hours" | "match" | "reopening")[];
+            links: components["schemas"]["MapLinks"];
+            /**
+             * Open At Requested Time
+             * @description Only with open_at, while open_now is always about this moment.
+             */
+            open_at_requested_time?: boolean | null;
+            /** Distance M */
+            distance_m?: number | null;
+            travel?: components["schemas"]["TravelInfo"] | null;
+            /** Within Radius */
+            within_radius?: boolean | null;
+            /** Within Minutes */
+            within_minutes?: boolean | null;
+        };
+        /**
+         * PlaceSummary
+         * @description What lists and the map show about a place.
+         */
+        PlaceSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Address */
+            address: string;
+            category: components["schemas"]["CategoryRef"];
+            /** Tags */
+            tags: string[];
+            /**
+             * Price Level
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that. Null if unknown.
+             */
+            price_level: number | null;
+            /**
+             * Rating Average
+             * @description Mean of all ratings by everyone.
+             */
+            rating_average: number | null;
+            /**
+             * Rating Last
+             * @description Mean of the ratings on the newest rated visit.
+             */
+            rating_last: number | null;
+            /**
+             * Rating Mine
+             * @description The current user's rating on their newest rated visit.
+             */
+            rating_mine: number | null;
+            /** Rating Count */
+            rating_count: number;
+            /**
+             * Liked
+             * @description Whether the current user liked it, going by rating_mine.
+             */
+            liked: boolean;
+            /** Visit Count */
+            visit_count: number;
+            /**
+             * Last Visit
+             * @description Null if never visited or if no visit has a date.
+             */
+            last_visit: string | null;
+            /** Liked Dishes */
+            liked_dishes: string[];
+            /** Cover Photo Id */
+            cover_photo_id: string | null;
+            /**
+             * Open Now
+             * @description Null if the opening hours are unknown.
+             */
+            open_now: boolean | null;
+            /**
+             * Hours Source
+             * @description Where the opening hours in use come from.
+             */
+            hours_source: string | null;
+            /** Hours As Of */
+            hours_as_of: string | null;
+            /** Hours Disputed */
+            hours_disputed: boolean;
+            /**
+             * Provider Tags
+             * @description Tags from outside sources, such as the cuisine.
+             */
+            provider_tags: string[];
+            /**
+             * Closed Permanently
+             * @description Whether an outside source reports the place closed for good.
+             */
+            closed_permanently: boolean;
+            /**
+             * Closed
+             * @description Whether it is closed today, going by a person. Null as well once the day of reopening has come.
+             */
+            closed: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description The day it opens again after being closed for_now; null if unknown.
+             */
+            reopens_on: string | null;
+            /**
+             * Flag
+             * @description What a person doubts about the entry; null if nothing.
+             */
+            flag: string | null;
+            /**
+             * Review
+             * @description What needs a look: "flag", "hours" (a newer source disagrees), "match" (several entries fit) or "reopening" (the day it should open again has come: ask whether it did).
+             */
+            review: ("flag" | "hours" | "match" | "reopening")[];
+            links: components["schemas"]["MapLinks"];
+        };
+        /**
+         * PlaceUpdate
+         * @description Changes to a place; fields left out stay.
+         */
+        PlaceUpdate: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Lat
+             * @default 0
+             */
+            lat: number;
+            /**
+             * Lon
+             * @default 0
+             */
+            lon: number;
+            /**
+             * Address
+             * @default
+             */
+            address: string;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Website
+             * @default
+             */
+            website: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            opening_hours?: components["schemas"]["OpeningHours-Input"] | null;
+            /**
+             * Hours Checked On
+             * @description When the opening_hours were last known to be right. Set by itself when they change; give today's date to confirm them.
+             */
+            hours_checked_on?: string | null;
+            /**
+             * Flag
+             * @description What may be wrong about this entry; an empty text gives no reason. Null once it is settled.
+             */
+            flag?: string | null;
+            /**
+             * Closed
+             * @description "for_good", "for_now" such as during a renovation, or null if it is not closed.
+             */
+            closed?: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description With closed for_now: the first day it is open again. Null if unknown.
+             */
+            reopens_on?: string | null;
+            /**
+             * Opening Hours Note
+             * @default
+             */
+            opening_hours_note: string;
+            /**
+             * Timezone
+             * @default
+             */
+            timezone: string;
+            /**
+             * Price Level
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that.
+             */
+            price_level?: number | null;
+            /**
+             * Reservation Url
+             * @default
+             */
+            reservation_url: string;
+            /**
+             * Reservation Hint
+             * @default
+             */
+            reservation_hint: string;
+            /**
+             * Google Place Id
+             * @default
+             */
+            google_place_id: string;
+            /**
+             * Google Maps Url
+             * @default
+             */
+            google_maps_url: string;
+            /**
+             * Apple Maps Url
+             * @default
+             */
+            apple_maps_url: string;
+            /**
+             * Osm Id
+             * @description The entry in OpenStreetMap, as link or id. Empty: found by itself.
+             * @default
+             */
+            osm_id: string;
+            /**
+             * Category Id
+             * Format: uuid
+             * @default 00000000-0000-0000-0000-000000000000
+             */
+            category_id: string;
+        };
+        /**
+         * ProviderHours
+         * @description Opening hours as the source writes them, and as a plain week if one can express them.
+         */
+        ProviderHours: {
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            week?: components["schemas"]["OpeningHours-Input"] | null;
+        };
+        /**
+         * ProviderReport
+         * @description The worker's answer about one place.
+         */
+        ProviderReport: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "linked" | "unclear" | "not_found";
+            /**
+             * External Id
+             * @description The entry found; with not_found, the linked one that was looked up.
+             * @default
+             */
+            external_id: string;
+            /**
+             * Candidates
+             * @default []
+             */
+            candidates: components["schemas"]["MatchCandidate"][];
+            /**
+             * @default {
+             *       "website": "",
+             *       "phone": "",
+             *       "tags": [],
+             *       "closed_permanently": false,
+             *       "reviews_url": "",
+             *       "names": []
+             *     }
+             */
+            values: components["schemas"]["ProviderValues"];
+            /**
+             * Source Url
+             * @default
+             */
+            source_url: string;
+            /** Source Date */
+            source_date?: string | null;
+        };
+        /**
+         * ProviderValues
+         * @description What a provider knows about a place. What is left out is unknown there, and an earlier value is dropped.
+         */
+        ProviderValues: {
+            opening_hours?: components["schemas"]["ProviderHours"] | null;
+            /**
+             * Website
+             * @default
+             */
+            website: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /**
+             * Closed Permanently
+             * @default false
+             */
+            closed_permanently: boolean;
+            description?: components["schemas"]["Description"] | null;
+            /**
+             * Reviews Url
+             * @default
+             */
+            reviews_url: string;
+            /**
+             * Names
+             * @description Other names, such as the one in the local language.
+             * @default []
+             */
+            names: string[];
+        };
+        /**
+         * RatingRead
+         * @description One person's rating.
+         */
+        RatingRead: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Name */
+            user_name: string;
+            /** Stars */
+            stars: number;
+            /** Mine */
+            mine: boolean;
+        };
+        /**
+         * SearchResponse
+         * @description Places that match, and how the answer came about.
+         */
+        SearchResponse: {
+            /** Results */
+            results: components["schemas"]["PlaceResult"][];
+            /**
+             * Outside
+             * @description Match everything but the distance or time limit. On request only.
+             */
+            outside: components["schemas"]["PlaceResult"][];
+            origin?: components["schemas"]["OriginUsed"] | null;
+            /**
+             * Unknown Hours
+             * @description How many more would match if include_unknown_hours were set; only roughly with max_minutes.
+             * @default 0
+             */
+            unknown_hours: number;
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+            /** Attribution */
+            attribution?: string | null;
+        };
+        /**
+         * SimilarPlace
+         * @description A stored place that a new one might duplicate.
+         */
+        SimilarPlace: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Address */
+            address: string;
+            /** Distance M */
+            distance_m: number;
+        };
+        /**
+         * SortBy
+         * @description Order of the results.
+         * @enum {string}
+         */
+        SortBy: "auto" | "travel_time" | "distance" | "rating" | "last_visit" | "name" | "collection";
+        /**
+         * TagRead
+         * @description A tag with the number of its places.
+         */
+        TagRead: {
+            /** Name */
+            name: string;
+            /** Place Count */
+            place_count: number;
+        };
+        /**
+         * TravelInfo
+         * @description Travel time to a place.
+         */
+        TravelInfo: {
+            /** Minutes */
+            minutes: number;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "fresh" | "nearby_search" | "straight_line";
+            /**
+             * Rough
+             * @description Only estimated from the distance.
+             */
+            rough: boolean;
+            /**
+             * Borderline
+             * @description Slightly over the limit, but within the error of the estimate.
+             */
+            borderline: boolean;
+        };
+        /**
+         * UnclearMatch
+         * @description A place waiting for a decision about its entry at a provider.
+         */
+        UnclearMatch: {
+            /**
+             * Place Id
+             * Format: uuid
+             */
+            place_id: string;
+            /** Name */
+            name: string;
+            /** Address */
+            address: string;
+            /** Provider */
+            provider: string;
+            /** Candidates */
+            candidates: components["schemas"]["MatchCandidate"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -264,6 +2458,159 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * VisitCreate
+         * @description A new visit. Without ``visited_on`` it was today; null means that the date is unknown.
+         */
+        VisitCreate: {
+            /** Visited On */
+            visited_on?: string | null;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Companions
+             * @default []
+             */
+            companions: string[];
+            /**
+             * Spent
+             * @description The whole bill, for everyone together. Null if unknown.
+             */
+            spent?: number | null;
+            /**
+             * Currency
+             * @default EUR
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * Dishes
+             * @default []
+             */
+            dishes: components["schemas"]["DishInput"][];
+            /** My Rating */
+            my_rating?: number | null;
+            /**
+             * Separate
+             * @default false
+             */
+            separate: boolean;
+        };
+        /**
+         * VisitLogged
+         * @description The answer to logging a visit.
+         */
+        VisitLogged: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Place Id
+             * Format: uuid
+             */
+            place_id: string;
+            /** Visited On */
+            visited_on: string | null;
+            /** Notes */
+            notes: string;
+            /** Companions */
+            companions: string[];
+            /** Spent */
+            spent: number | null;
+            /**
+             * Currency
+             * @description Of what was spent; means nothing without it.
+             */
+            currency: string;
+            /** Dishes */
+            dishes: components["schemas"]["DishRead"][];
+            /** Ratings */
+            ratings: components["schemas"]["RatingRead"][];
+            /** My Rating */
+            my_rating: number | null;
+            /** Photo Ids */
+            photo_ids: string[];
+            /** Merged */
+            merged: boolean;
+        };
+        /**
+         * VisitRead
+         * @description A visit with everything that belongs to it.
+         */
+        VisitRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Place Id
+             * Format: uuid
+             */
+            place_id: string;
+            /** Visited On */
+            visited_on: string | null;
+            /** Notes */
+            notes: string;
+            /** Companions */
+            companions: string[];
+            /** Spent */
+            spent: number | null;
+            /**
+             * Currency
+             * @description Of what was spent; means nothing without it.
+             */
+            currency: string;
+            /** Dishes */
+            dishes: components["schemas"]["DishRead"][];
+            /** Ratings */
+            ratings: components["schemas"]["RatingRead"][];
+            /** My Rating */
+            my_rating: number | null;
+            /** Photo Ids */
+            photo_ids: string[];
+        };
+        /**
+         * VisitUpdate
+         * @description Changes to a visit; fields left out stay. ``my_rating`` is only ever the current user's.
+         */
+        VisitUpdate: {
+            /** Visited On */
+            visited_on?: string | null;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Companions
+             * @default []
+             */
+            companions: string[];
+            /**
+             * Spent
+             * @description The whole bill, for everyone together. Null if unknown.
+             */
+            spent?: number | null;
+            /**
+             * Currency
+             * @default EUR
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * Dishes
+             * @default []
+             */
+            dishes: components["schemas"]["DishInput"][];
+            /** My Rating */
+            my_rating?: number | null;
         };
     };
     responses: never;
@@ -369,7 +2716,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserRead"];
+                    "application/json": components["schemas"]["MeRead"];
                 };
             };
         };
@@ -452,6 +2799,1267 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_v1_places_get: {
+        parameters: {
+            query?: {
+                /** @description Words in names, addresses, tags, notes, visit notes or dishes. */
+                text?: string;
+                /** @description Category names or ids; any of them matches. */
+                category?: string[];
+                /** @description All of them must match. A cuisine is a tag. */
+                tags?: string[];
+                /** @description Name or id of a collection. */
+                collection?: string | null;
+                /** @description Lowest average rating. */
+                min_rating?: number | null;
+                /** @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that. Any of them matches, unknown never. */
+                price?: number[];
+                /** @description Whether the current user liked it on their last rated visit. */
+                liked?: boolean | null;
+                /** @description false gives the places to explore: those without a visit. */
+                visited?: boolean | null;
+                /** @description Whether something about the entry is open: a doubt, other hours elsewhere, a match. */
+                needs_review?: boolean | null;
+                /** @description Keep places that are closed for good. A text or needs_review also finds them. */
+                include_closed?: boolean;
+                last_visit_before?: string | null;
+                last_visit_after?: string | null;
+                /** @description Only places that are open now, or at open_at if given. */
+                open_now?: boolean;
+                /** @description Only places open at this time; also the departure time for travel times. */
+                open_at?: string | null;
+                /** @description Keep places whose opening hours are unknown. */
+                include_unknown_hours?: boolean;
+                /** @description City, region or country: only places within its borders. A name, or an id like relation/123. Better than an origin with radius_m for questions such as what there is in a city. */
+                area?: string | null;
+                /** @description Origin latitude. */
+                lat?: number | null;
+                /** @description Origin longitude. */
+                lon?: number | null;
+                /** @description Origin as a name or address, instead of lat and lon. */
+                origin?: string | null;
+                /** @description Straight-line radius in metres. With mode and max_minutes, being within either is enough. */
+                radius_m?: number | null;
+                /** @description transit covers bus, train and ferry. */
+                mode?: ("transit" | "walk" | "bike" | "car") | null;
+                /** @description At most 60 for transit, 120 otherwise. */
+                max_minutes?: number | null;
+                sort?: components["schemas"]["SortBy"];
+                routed?: boolean;
+                include_outside?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_api_v1_places_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    similar_api_v1_places_similar_get: {
+        parameters: {
+            query: {
+                name: string;
+                lat: number;
+                lon: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarPlace"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_v1_places__place_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_api_v1_places__place_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_places__place_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    log_visit_api_v1_places__place_id__visits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitLogged"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_api_v1_visits__visit_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                visit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_visits__visit_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                visit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_api_v1_places__place_id__photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_api_v1_places__place_id__photos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_api_v1_places__place_id__photos_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_api_v1_photos__photo_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_photos__photo_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    image_api_v1_photos__photo_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    thumbnail_api_v1_photos__photo_id__thumbnail_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_categories_api_v1_categories_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRead"][];
+                };
+            };
+        };
+    };
+    create_api_v1_categories_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_api_v1_categories__category_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_categories__category_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tags_api_v1_tags_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRead"][];
+                };
+            };
+        };
+    };
+    list_collections_api_v1_collections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionSummary"][];
+                };
+            };
+        };
+    };
+    create_api_v1_collections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_v1_collections__collection_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_api_v1_collections__collection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_collections__collection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_places_api_v1_collections__collection_id__places_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionPlaces"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_place_api_v1_collections__collection_id__places__place_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_place_api_v1_collections__collection_id__places__place_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_api_v1_lookup_get: {
+        parameters: {
+            query: {
+                text: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candidate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_area_api_v1_lookup_area_get: {
+        parameters: {
+            query: {
+                name: string;
+                lat: number;
+                lon: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AreaRead"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_v1_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_preview_api_v1_import_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_api_v1_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_all_api_v1_export_places_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    export_geojson_api_v1_export_places_geojson_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    due_api_v1_worker__provider__due_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuePlace"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_api_v1_worker__provider__places__place_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unclear_api_v1_matches_unclear_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnclearMatch"][];
+                };
+            };
+        };
+    };
+    decide_api_v1_places__place_id__matches__provider__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_places__place_id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_areas_api_v1_areas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AreaListing"][];
+                };
+            };
+        };
+    };
+    reload_areas_api_v1_areas_reload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AreaListing"][];
                 };
             };
         };

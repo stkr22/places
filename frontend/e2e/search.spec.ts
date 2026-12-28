@@ -1,0 +1,187 @@
+import { expect, test } from './fixtures';
+
+test('search, filters and the way back live in the URL', async ({ page, api, tag }) => {
+  await api.place({ name: `Trattoria ${tag}`, tags: ['italian'] });
+  await api.place({ name: `Bar ${tag}`, category: 'Bar' });
+  await page.goto('/');
+  await page.getByRole('searchbox', { name: 'Search your places' }).fill(tag);
+
+  await page.getByRole('button', { name: 'Filters' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Filters' });
+  await dialog.getByRole('button', { name: 'Bar', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+});
+
+test('nearby keeps what is in reach and shows the time', async ({ page, api, tag }) => {
+  await api.place({ name: `Near ${tag}`, lat: 52.554, lon: 13.395 });
+  await api.place({ name: `Far ${tag}`, lat: 52.7, lon: 13.7 });
+  await page.goto(`/?q=${tag}`);
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nearby' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'On foot' }).click();
+  await dialog.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await expect(page.getByRole('link', { name: new RegExp(`Near ${tag}.*min`) })).toBeVisible();
+});
+
+test('without permission the app says how to get a position', async ({ page, context }) => {
+  await context.clearPermissions();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Show my position' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+});
+
+test('nothing found offers the way out', async ({ page }) => {
+  await page.goto('/?q=nosuchplaceanywhere');
+  await expect(page.getByRole('heading', { name: 'Nothing found' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('a pin opens its place', async ({ page, api, tag }) => {
+  await api.place({ name: `Pin ${tag}`, lat: 52.6, lon: 13.3 });
+  await page.goto(`/?q=${tag}`);
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  const map = page.getByTestId('map');
+  await expect(map).toHaveAttribute('data-styled', 'true');
+  const box = (await map.boundingBox())!;
+  const phone = page.viewportSize()!.width < 768;
+  // The view is centred on the only result, within the part that nothing covers.
+  const y = phone ? (150 + box.height - 188) / 2 : (60 + box.height - 50) / 2;
+  await expect(async () => {
+    await page.mouse.click(box.x + box.width / 2, box.y + y - 15);
+    await expect(page.getByRole('heading', { name: `Pin ${tag}`, level: 1 })).toBeVisible({ timeout: 700 });
+  }).toPass({ timeout: 10_000 });
+});
+
+test('the sheet opens by tap and by drag', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only phones have the sheet');
+  await page.goto('/?q=nosuchplaceanywhere');
+  await expect(page.getByTestId('sheet')).toHaveAttribute('data-stop', 'half');
+  await page.getByRole('button', { name: 'Show more of the list' }).click();
+  const sheet = page.getByTestId('sheet');
+  await expect(sheet).toHaveAttribute('data-stop', 'full');
+  await page.waitForTimeout(400);
+  const handle = (await page.getByRole('button', { name: 'Show the map' }).boundingBox())!;
+  await page.mouse.move(200, handle.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(200, handle.y + 500, { steps: 8 });
+  await page.mouse.up();
+  await expect(sheet).toHaveAttribute('data-stop', 'peek');
+  await page.getByRole('button', { name: 'Show more of the list' }).press('Enter');
+  await expect(sheet).toHaveAttribute('data-stop', 'half');
+});
+
+test('filters leave the view alone, a collection and the button move it', async ({ page, api, tag }) => {
+  const near = await api.place({ name: `Nah ${tag}`, lat: 52.55, lon: 13.39 });
+  const far = await api.place({ name: `Fern ${tag}`, lat: 48.14, lon: 11.57 });
+  const { id } = await api.post<{ id: string }>('/collections', { name: `Reise ${tag}` });
+  await page.request.put(`/api/v1/collections/${id}/places`, { data: { place_ids: [near.id, far.id] }, headers: { 'X-Requested-With': 'places' } });
+  const zoom = () => page.evaluate(() => (JSON.parse(localStorage.getItem('places.map-view')!) as { zoom: number }).zoom);
+  const start = async (path: string) => {
+    await page.goto('/settings');
+    await page.evaluate(() => localStorage.setItem('places.map-view', JSON.stringify({ center: [13.39, 52.55], zoom: 14 })));
+    await page.goto(path);
+    await expect(page.getByTestId('map')).toHaveAttribute('data-styled', 'true');
+  };
+
+  await start('/');
+  await page.getByLabel('Search your places').fill(tag);
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await page.getByRole('button', { name: 'Explore' }).click();
+  await expect(page).toHaveURL(/explore/);
+  await page.waitForTimeout(800);
+  expect(await zoom()).toBe(14);
+  await page.getByRole('button', { name: 'Show all results on the map' }).click();
+  await expect.poll(zoom).toBeLessThan(9);
+
+  // Nothing of it is in view, so the map has to move.
+  await start('/');
+  await page.getByLabel('Search your places').fill(`Fern ${tag}`);
+  await expect.poll(zoom).toBeGreaterThan(14.5);
+
+  await start(`/?collection=${id}`);
+  await expect.poll(zoom).toBeLessThan(9);
+});
+
+test('a city limits the places to a radius around it', async ({ page, api, tag }) => {
+  await api.place({ name: `Mitte ${tag}`, lat: 53.55, lon: 10 });
+  await api.place({ name: `Umland ${tag}`, lat: 53.55, lon: 10.4 });
+  await page.route('**/api/v1/lookup?*', (route) =>
+    route.fulfill({ json: [{ name: 'Musterstadt', address: '', lat: 53.55, lon: 10, timezone: 'Europe/Berlin' }] }),
+  );
+  await page.goto(`/?q=${tag}`);
+  await page.getByRole('button', { name: 'Nearby' }).click();
+  await page.getByLabel('A city or address').fill('Muster');
+  await page.getByRole('button', { name: 'Musterstadt' }).click();
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('button', { name: 'Musterstadt, 15 km' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Musterstadt, 15 km' }).click();
+  await page.getByLabel('Distance at most').fill('7');
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Musterstadt, 50 km' })).toBeVisible();
+});
+
+test('a city with known borders is searched within them', async ({ page, api, tag }) => {
+  await api.place({ name: `Drin ${tag}` });
+  await api.place({ name: `Draußen ${tag}` });
+  await page.route('**/api/v1/lookup?*', (route) =>
+    route.fulfill({ json: [{ name: 'Musterstadt', address: '', lat: 53.55, lon: 10, timezone: 'Europe/Berlin' }] }),
+  );
+  await page.route('**/api/v1/lookup/area?*', (route) => route.fulfill({ json: { id: 'relation/1', name: 'Musterstadt' } }));
+  // The backend tests cover the borders themselves; here it matters what is asked for.
+  await page.route(/api\/v1\/places\?.*area=/, async (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get('area')).toBe('relation/1');
+    expect(url.searchParams.has('lat')).toBe(false);
+    url.searchParams.delete('area');
+    const response = await route.fetch({ url: url.toString() });
+    const answer = (await response.json()) as { results: { name: string }[] };
+    await route.fulfill({ json: { ...answer, results: answer.results.filter(({ name }) => name.startsWith('Drin')) } });
+  });
+  await page.goto(`/?q=${tag}`);
+  await page.getByRole('button', { name: 'Nearby' }).click();
+  await page.getByLabel('A city or address').fill('Muster');
+  await page.getByRole('list', { name: 'Matches' }).getByRole('button').click();
+  await expect(page.getByRole('button', { name: 'Within the borders of Musterstadt' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('slider')).toBeHidden();
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+
+  // The same city, but by distance.
+  await page.getByRole('button', { name: 'Musterstadt', exact: true }).click();
+  await page.getByRole('button', { name: 'Radius' }).click();
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('button', { name: 'Musterstadt, 15 km' })).toBeVisible();
+});
+
+test('filter by price level', async ({ page, api, tag }) => {
+  const { id } = await api.place({ name: `Imbiss ${tag}` });
+  await api.place({ name: `Sterne ${tag}`, price_level: 4 });
+  await page.goto(`/places/${id}/edit`);
+  await expect(page.getByText('Per person: under €15, €15–30, €30–60, over €60.')).toBeVisible();
+  await page.getByRole('button', { name: 'Price level 1 of 4' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('article').getByRole('img', { name: 'Price level 1 of 4' })).toHaveAttribute('title', 'under €15 per person');
+
+  await page.goto(`/?q=${tag}`);
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await page.getByRole('button', { name: 'Price level 1 of 4' }).click();
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await expect(page.getByRole('link', { name: `Imbiss ${tag}` })).toBeVisible();
+});

@@ -8,8 +8,9 @@ image runs everywhere.
 import os
 from functools import lru_cache
 from typing import Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Zitadel is only consulted at login, so this bounds how long an account removed
@@ -20,7 +21,7 @@ SESSION_ABSOLUTE_MAX_AGE_SECONDS = 60 * 60 * 24 * 180
 class Settings(BaseSettings):
     """Runtime configuration for the Places backend."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
 
     # SQLite via aiosqlite. The four leading slashes denote an absolute path
     # (sqlite+aiosqlite:////data/places.db -> /data/places.db); use a relative
@@ -29,8 +30,8 @@ class Settings(BaseSettings):
 
     OIDC_ISSUER_URL: str = ""
     OIDC_CLIENT_ID: str = ""
-    # Secrets are SecretStr so they never show up in a settings repr, a
-    # validation error or a log line; read them with .get_secret_value().
+    # Secrets are SecretStr so they never show up in a settings repr or a log line; read them with
+    # .get_secret_value(). Validation errors would still quote them, hence hide_input_in_errors above.
     OIDC_CLIENT_SECRET: SecretStr = SecretStr("")
     OIDC_REDIRECT_URI: str = ""
 
@@ -57,7 +58,45 @@ class Settings(BaseSettings):
     # the Vite dev server instead); the production image sets it to /app/static.
     STATIC_DIR: str = ""
 
+    # Where uploaded photos are stored. Belongs on the same volume, and in the same
+    # backup, as the database.
+    PHOTO_DIR: str = "./photos"
+
+    # What the map shows until there are places or an earlier view: all of Europe by default.
+    MAP_START_LAT: float = Field(default=50, ge=-90, le=90)
+    MAP_START_LON: float = Field(default=10, ge=-180, le=180)
+    MAP_START_ZOOM: float = Field(default=4, ge=0, le=20)
+
+    # Own rating from which a place counts as "liked".
+    LIKED_THRESHOLD: int = Field(default=4, ge=1, le=5)
+    # For places whose address lookup gave no time zone, and for times without an offset.
+    DEFAULT_TIMEZONE: str = "Europe/Berlin"
+
+    # MCP endpoint of travel-time-mcp, e.g. http://travel-time-mcp:8000/mcp. Empty means
+    # that "nearby" only gives rough times estimated from the distance.
+    TRAVEL_TIME_URL: str = ""
+    TRAVEL_TIME_TOKEN: SecretStr = SecretStr("")
+    # The first public transport search from a new spot needs four requests in a row there.
+    TRAVEL_TIME_TIMEOUT_SECONDS: float = Field(default=20, gt=0)
+
+    # Address lookup. The usage policy asks for a way to reach the operator (a URL or an email
+    # address) in the User-Agent. Empty by default: it identifies you to a public service, so
+    # sending it is the operator's decision.
+    GEOCODER_URL: str = "https://api.transitous.org/api/v1/geocode"
+    GEOCODER_CONTACT: str = ""
+    # Borders of cities and regions, from a Nominatim server. Same contact, same reason.
+    BORDERS_URL: str = "https://nominatim.openstreetmap.org"
+
     LOG_LEVEL: str = "INFO"
+
+    @field_validator("DEFAULT_TIMEZONE")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError(f"unknown time zone: {value}") from error
+        return value
 
     @model_validator(mode="after")
     def _dev_bypass_stays_local(self) -> Self:

@@ -1,0 +1,20 @@
+# Everything turned on, for the check in CI.
+host: places.example.com
+oidc:
+  issuerUrl: https://id.example.com
+  clientId: "123"
+controllers:
+  worker:
+    enabled: true
+route:
+  main:
+    enabled: true
+    parentRefs:
+      - name: gateway
+        namespace: gateway
+serviceMonitor:
+  main:
+    enabled: true
+podMonitor:
+  worker:
+    enabled: true
