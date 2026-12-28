@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+
 import { expect, test } from './fixtures';
 
 test('search, filters and the way back live in the URL', async ({ page, api, tag }) => {
@@ -119,7 +121,7 @@ test('a city limits the places to a radius around it', async ({ page, api, tag }
   );
   await page.goto(`/?q=${tag}`);
   await page.getByRole('button', { name: 'Nearby' }).click();
-  await page.getByLabel('A city or address').fill('Muster');
+  await page.getByLabel('An address or city').fill('Muster');
   await page.getByRole('button', { name: 'Musterstadt' }).click();
   await page.getByRole('button', { name: 'Show places' }).click();
   await expect(page.getByRole('button', { name: 'Musterstadt, 15 km' })).toBeVisible();
@@ -133,39 +135,74 @@ test('a city limits the places to a radius around it', async ({ page, api, tag }
   await expect(page.getByRole('button', { name: 'Musterstadt, 50 km' })).toBeVisible();
 });
 
-test('a city with known borders is searched within them', async ({ page, api, tag }) => {
-  await api.place({ name: `Drin ${tag}` });
-  await api.place({ name: `Draußen ${tag}` });
-  await page.route('**/api/v1/lookup?*', (route) =>
-    route.fulfill({ json: [{ name: 'Musterstadt', address: '', lat: 53.55, lon: 10, timezone: 'Europe/Berlin' }] }),
-  );
-  await page.route('**/api/v1/lookup/area?*', (route) => route.fulfill({ json: { id: 'relation/1', name: 'Musterstadt' } }));
-  // The backend tests cover the borders themselves; here it matters what is asked for.
+/** The backend tests cover the borders themselves; here, "Drin" lies within them and it matters what is asked for. */
+async function withRegion(page: Page, known: boolean) {
+  const area = { id: 'relation/1', name: 'Musterstadt', full_name: 'Musterstadt, Deutschland' };
+  await page.route('**/api/v1/areas', (route) => route.fulfill({ json: known ? [{ ...area, aliases: ['musterstadt'], fetched_at: '2025-03-01T12:00:00Z' }] : [] }));
+  await page.route('**/api/v1/lookup/areas?*', (route) => route.fulfill({ json: route.request().url().includes('Muster') ? [area] : [] }));
   await page.route(/api\/v1\/places\?.*area=/, async (route) => {
     const url = new URL(route.request().url());
     expect(url.searchParams.get('area')).toBe('relation/1');
-    expect(url.searchParams.has('lat')).toBe(false);
     url.searchParams.delete('area');
     const response = await route.fetch({ url: url.toString() });
     const answer = (await response.json()) as { results: { name: string }[] };
     await route.fulfill({ json: { ...answer, results: answer.results.filter(({ name }) => name.startsWith('Drin')) } });
   });
-  await page.goto(`/?q=${tag}`);
-  await page.getByRole('button', { name: 'Nearby' }).click();
-  await page.getByLabel('A city or address').fill('Muster');
-  await page.getByRole('list', { name: 'Matches' }).getByRole('button').click();
-  await expect(page.getByRole('button', { name: 'Within the borders of Musterstadt' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('slider')).toBeHidden();
-  await page.getByRole('button', { name: 'Show places' }).click();
-  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+}
 
-  // The same city, but by distance.
-  await page.getByRole('button', { name: 'Musterstadt', exact: true }).click();
+test('a region combines with a text and with nearby', async ({ page, api, tag }) => {
+  await api.place({ name: `Drin ${tag}` });
+  await api.place({ name: `Drin Fern ${tag}`, lat: 48.14, lon: 11.57 });
+  await api.place({ name: `Draußen ${tag}` });
+  await withRegion(page, false);
+  await page.goto(`/?q=${tag}`);
+  await expect(page.getByRole('heading', { name: '3 places' })).toBeVisible();
+  await page.getByRole('button', { name: 'Region', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Which region?' });
+  await dialog.getByRole('searchbox').fill('Nirgendwo');
+  await dialog.getByRole('button', { name: 'Search' }).click();
+  await expect(dialog.getByText('No region found.')).toBeVisible();
+  await dialog.getByRole('searchbox').fill('Muster');
+  await dialog.getByRole('searchbox').press('Enter');
+  await dialog.getByRole('list', { name: 'Found' }).getByRole('button').click();
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Search your places' })).toHaveValue(tag);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Nearby' }).click();
   await page.getByRole('button', { name: 'Radius' }).click();
   await page.getByRole('button', { name: 'Show places' }).click();
-  await expect(page.getByRole('button', { name: 'Musterstadt, 15 km' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Musterstadt', exact: true }).click();
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await expect(page.getByRole('link', { name: `Draußen ${tag}` })).toBeVisible();
+});
+
+test('a region typed into the search is offered as a filter', async ({ page, api, tag }) => {
+  await api.place({ name: `Drin ${tag}` });
+  await api.place({ name: `Draußen ${tag}` });
+  await withRegion(page, true);
+  await page.goto('/');
+  const search = page.getByRole('searchbox', { name: 'Search your places' });
+  await search.fill(`${tag} MUSTERSTADT`);
+  await page.getByRole('button', { name: 'Only in Musterstadt' }).click();
+  await expect(search).toHaveValue(tag);
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Only in Musterstadt' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Musterstadt', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a bookmark from when regions belonged to nearby still works', async ({ page, api, tag }) => {
+  await api.place({ name: `Drin ${tag}` });
+  await api.place({ name: `Draußen ${tag}` });
+  await withRegion(page, true);
+  await page.goto(`/?q=${tag}&near=53.55,10&mode=area&area=relation/1&at=Musterstadt`);
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Musterstadt', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Nearby' })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('filter by price level', async ({ page, api, tag }) => {

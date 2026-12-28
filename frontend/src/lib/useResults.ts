@@ -30,8 +30,7 @@ const NONE: PlaceResult[] = [];
 
 export function useResults(filters: Filters): Results {
   const { anchor, status } = useGeolocation();
-  // Inside a city, the centre is no place that anyone starts from.
-  const origin = filters.near === 'me' ? anchor : filters.mode === 'area' ? undefined : filters.near;
+  const origin = filters.near === 'me' ? anchor : filters.near;
   const isLocating = filters.near === 'me' && !anchor && (status === 'waiting' || status === 'off');
   const isLost = filters.near === 'me' && !anchor && !isLocating;
   // Without a position nothing is known to be in reach; the matches then only show faded on the map.

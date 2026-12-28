@@ -10,12 +10,13 @@ class AreaRead(BaseModel):
 
     id: str = Field(description="Its entry in OpenStreetMap; the search takes it as area.")
     name: str
+    full_name: str = Field(description="With what it is part of, to tell namesakes apart.")
 
 
 class AreaListing(AreaRead):
     """A stored area."""
 
-    full_name: str
+    aliases: list[str] = Field(description="What it was looked up as, in lower case and without accents.")
     fetched_at: datetime
 
 

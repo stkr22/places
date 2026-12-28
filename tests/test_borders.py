@@ -50,31 +50,37 @@ def test_holes_and_islands() -> None:
 async def test_only_areas_with_borders_count() -> None:
     point = {"type": "Point", "coordinates": [13.5, 52.5]}
     server = Server(result(1, ELSEWHERE), result(2, HERE, "leisure"), result(3, HERE), result(4, point))
-    found = await server.client.search("Neustadt", near=(52.5, 13.5))
+    found = await server.client.search("Neustadt", "de")
     assert [area.id for area in found] == ["relation/1", "relation/3"]
     (request,) = server.requests
     assert (request.url.path, request.url.params["q"]) == ("/search", "Neustadt")
-    assert request.headers["user-agent"] == "places"
+    assert (request.headers["user-agent"], request.headers["accept-language"]) == ("places", "de")
 
 
-async def test_the_area_around_the_chosen_point_is_stored(
-    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_the_chosen_area_is_stored(session: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
     server = Server(result(1, ELSEWHERE), result(3, HERE))
     monkeypatch.setattr(borders, "_client", server.client)
-    area = await borders.area_around(session, "Neustadt", 52.5, 13.5)
-    assert area is not None
-    assert area.id == "relation/3"
-    assert await borders.area_around(session, "NEUSTADT", 52.4, 13.4) is not None
-    assert await borders.find_area(session, "relation/3") is not None
+    assert [area.id for area in await borders.search_areas("Neustadt")] == ["relation/1", "relation/3"]
+    assert await borders.list_areas(session) == []
+    chosen = await borders.find_area(session, "relation/3")
+    assert chosen is not None
+    # Neither the choice nor its name, now known, asks the server again.
+    by_name = await borders.find_area(session, "NEUSTADT")
+    assert by_name is not None
+    assert by_name.id == "relation/3"
     assert len(server.requests) == 1
-    # Another town of the same name; from then on the name alone is ambiguous and asks for the best known.
-    other = await borders.area_around(session, "Neustadt", 50.5, 8.5)
-    assert other is not None
-    assert other.id == "relation/1"
+    # With another town of the same name, the name alone is ambiguous and asks for the best known.
+    await borders.find_area(session, "relation/1")
     assert [area.aliases for area in await borders.list_areas(session)] == [["neustadt"], ["neustadt"]]
     await borders.find_area(session, "Neustadt")
-    assert len(server.requests) == 3
+    assert len(server.requests) == 2
+
+
+async def test_an_area_from_a_link_is_fetched(session: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
+    server = Server(result(3, HERE))
+    monkeypatch.setattr(borders, "_client", server.client)
+    assert await borders.find_area(session, "relation/3") is not None
+    assert [request.url.path for request in server.requests] == ["/lookup"]
 
 
 async def test_many_ids_are_asked_for_in_few_requests() -> None:
@@ -92,6 +98,6 @@ async def test_failures_are_not_remembered(
     monkeypatch.setattr(borders, "_client", server.client)
     working, server.answer = server.answer, broken
     with pytest.raises(GeocoderUnavailableError):
-        await borders.area_around(session, "Neustadt", 52.5, 13.5)
+        await borders.find_area(session, "Neustadt")
     server.answer = working
-    assert await borders.area_around(session, "Neustadt", 52.5, 13.5) is not None
+    assert await borders.find_area(session, "Neustadt") is not None

@@ -1,29 +1,48 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Clock, Compass, Heart, Layers, Navigation, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Clock, Compass, Heart, Layers, Map as MapIcon, Navigation, Search, SlidersHorizontal, X } from 'lucide-react';
 
-import { collectionsQuery } from '../api/queries';
+import { areasQuery, collectionsQuery } from '../api/queries';
 import { hiddenFilterCount, nearLabel } from '../lib/filters';
 import type { Filters } from '../lib/filters';
+import { regionIn } from '../lib/regions';
 
 interface Props {
   filters: Filters;
   onChange: (filters: Filters) => void;
   onNearby: () => void;
+  onRegion: () => void;
   onMore: () => void;
 }
 
-export function FilterBar({ filters, onChange, onNearby, onMore }: Props) {
+export function FilterBar({ filters, onChange, onNearby, onRegion, onMore }: Props) {
   const { data: collections } = useQuery({ ...collectionsQuery, enabled: !!filters.collection });
   const collection = collections?.find(({ id }) => id === filters.collection);
+  const { data: areas = [] } = useQuery(areasQuery);
+  // A name typed here only finds places whose address or notes spell it the same way.
+  const named = regionIn(filters.text, areas);
   const hidden = hiddenFilterCount(filters);
   return (
     <div className="flex flex-col gap-2">
       <SearchField value={filters.text} onChange={(text) => onChange({ ...filters, text })} />
       <div className="scrollbar-none -mx-3 flex gap-2 overflow-x-auto px-3 pb-1 md:-mx-5 md:px-5">
+        {named && named.area.id !== filters.area && (
+          <button
+            type="button"
+            className="chip border-accent text-accent"
+            onClick={() => onChange({ ...filters, text: named.rest, area: named.area.id, areaName: named.area.name })}
+          >
+            <MapIcon className="h-4 w-4" />
+            Only in {named.area.name}
+          </button>
+        )}
         <button type="button" className="chip" aria-pressed={!!filters.near} onClick={onNearby}>
           <Navigation className="h-4 w-4" />
           {nearLabel(filters)}
+        </button>
+        <button type="button" className="chip" aria-pressed={!!filters.area} onClick={onRegion}>
+          <MapIcon className="h-4 w-4" />
+          {filters.area ? (filters.areaName ?? 'One region') : 'Region'}
         </button>
         {filters.collection && (
           <button
