@@ -20,7 +20,7 @@ from places.schemas.common import (
     Tags,
     WebAddress,
 )
-from places.schemas.provider import HoursInUse, MatchRead
+from places.schemas.provider import Description, HoursInUse, MatchRead
 from places.schemas.visit import VisitRead
 
 
@@ -135,6 +135,8 @@ class PlaceRead(PlaceSummary):
     hours_in_use: HoursInUse | None = Field(description="The opening hours that count, with their source and date.")
     website_in_use: str = Field(description="As entered, or else from an outside source.")
     phone_in_use: str = Field(description="As entered, or else from an outside source.")
+    description: Description | None = Field(description="From an outside source; the person's own words are in notes.")
+    reviews_url: str = Field(description="A page with other people's reviews.")
     matches: list[MatchRead]
 
 

@@ -23,11 +23,15 @@ test('hours from OpenStreetMap show their source, and own hours replace them', a
     external_id: 'node/1',
     source_url: 'https://www.openstreetmap.org/node/1',
     source_date: '2025-03-01T00:00:00Z',
-    values: { opening_hours: { text: '24/7', week: always }, website: 'https://trattoria.example', tags: ['italian'] },
+    values: { opening_hours: { text: '24/7', week: always }, website: 'https://trattoria.example', tags: ['italian'],
+      description: { text: 'Open since 1906.', author: 'Wikipedia', url: 'https://wiki.example/t' }, reviews_url: 'https://www.reviews.example/1' },
   });
   await page.goto(`/places/${place.id}`);
   await expect(page.getByRole('link', { name: 'italian' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'trattoria.example' })).toBeVisible();
+  await expect(page.getByText('Open since 1906.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Wikipedia' })).toHaveAttribute('href', 'https://wiki.example/t');
+  await expect(page.getByRole('link', { name: 'Reviews on reviews.example' })).toBeVisible();
   await page.getByRole('region', { name: 'Practical information' }).getByText('Open now').click();
   await expect(page.getByText('According to OpenStreetMap, 1 Mar 2025')).toBeVisible();
   await page.getByRole('button', { name: 'Check again' }).click();

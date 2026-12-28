@@ -19,6 +19,14 @@ class ProviderHours(Schema):
     week: OpeningHours | None = None
 
 
+class Description(Schema):
+    """A text about a place that someone else wrote, with its author."""
+
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)]
+    author: ShortText = Field(default="", description='Such as "Wikipedia".')
+    url: WebAddress = ""
+
+
 class ProviderValues(Schema):
     """What a provider knows about a place. What is left out is unknown there, and an earlier value is dropped."""
 
@@ -27,6 +35,8 @@ class ProviderValues(Schema):
     phone: ShortText = ""
     tags: Tags = Field(default=[])
     closed_permanently: bool = False
+    description: Description | None = None
+    reviews_url: WebAddress = ""
 
 
 class MatchCandidate(Schema):

@@ -154,6 +154,20 @@ async def test_apple_beats_osm_and_loses_to_the_website(
     assert (await read(client, place))["hours_source"] == "website"
 
 
+async def test_descriptions_and_reviews_come_with_their_author(
+    worker: httpx.AsyncClient, client: httpx.AsyncClient, add_place: AddPlace
+):
+    place = await add_place(notes="Mine")
+    text = {"text": "A garden from 1906.", "author": "Wikipedia", "url": "https://wiki.example/garden"}
+    await report(worker, place, values={"description": text, "reviews_url": "https://reviews.example/1"})
+    found = await read(client, place)
+    assert (found["notes"], found["description"]) == ("Mine", text)
+    assert found["reviews_url"] == "https://reviews.example/1"
+    await report(worker, place)
+    found = await read(client, place)
+    assert (found["description"], found["reviews_url"]) == (None, "")
+
+
 async def test_text_that_no_week_expresses_is_shown_but_open_now_stays_unknown(
     worker: httpx.AsyncClient, client: httpx.AsyncClient, add_place: AddPlace
 ):

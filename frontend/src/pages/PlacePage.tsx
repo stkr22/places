@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import {
-  AlertTriangle, ArrowLeft, CalendarPlus, ChevronDown, Clock, ExternalLink, Globe, Layers, Navigation, Pencil, Phone, Share2,
+  AlertTriangle, ArrowLeft, CalendarPlus, ChevronDown, Clock, ExternalLink, Globe, Layers, MessageSquareText, Navigation, Pencil, Phone, Share2,
   ThumbsDown, ThumbsUp, Ticket,
 } from 'lucide-react';
 
@@ -86,6 +86,24 @@ export function PlacePage() {
         </header>
 
         {place.notes && <p className="whitespace-pre-wrap break-words border-l-4 border-plate pl-4 text-lg leading-snug">{place.notes}</p>}
+
+        {place.description && (
+          <section aria-label="Description">
+            <p className="whitespace-pre-wrap break-words">{place.description.text}</p>
+            {place.description.author && (
+              <p className="mt-1 text-[0.95rem] text-muted">
+                From{' '}
+                {place.description.url ? (
+                  <a href={place.description.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                    {place.description.author}
+                  </a>
+                ) : (
+                  place.description.author
+                )}
+              </p>
+            )}
+          </section>
+        )}
 
         <Practical place={place} />
 
@@ -184,9 +202,9 @@ function MapLink({ href, label }: { href: string; label: string }) {
 }
 
 function Practical({ place }: { place: PlaceRead }) {
-  const { website_in_use: website, phone_in_use: phone, reservation_url: reservationUrl, reservation_hint: reservationHint } = place;
+  const { website_in_use: website, phone_in_use: phone, reviews_url: reviews, reservation_url: reservationUrl, reservation_hint: reservationHint } = place;
   const hours = place.hours_in_use;
-  if (!website && !phone && !reservationUrl && !reservationHint && !hours && !place.opening_hours_note) return null;
+  if (!website && !phone && !reviews && !reservationUrl && !reservationHint && !hours && !place.opening_hours_note) return null;
   const row = 'flex min-h-11 items-center gap-3';
   return (
     <section aria-label="Practical information" className="flex flex-col">
@@ -216,6 +234,12 @@ function Practical({ place }: { place: PlaceRead }) {
         <a href={website} target="_blank" rel="noreferrer" className={row}>
           <Globe className="h-5 w-5 shrink-0 text-muted" />
           <span className="truncate">{website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</span>
+        </a>
+      )}
+      {reviews && (
+        <a href={reviews} target="_blank" rel="noreferrer" className={row}>
+          <MessageSquareText className="h-5 w-5 shrink-0 text-muted" />
+          <span className="truncate">Reviews on {new URL(reviews).hostname.replace(/^www\./, '')}</span>
         </a>
       )}
     </section>

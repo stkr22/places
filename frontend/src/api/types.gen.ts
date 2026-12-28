@@ -998,6 +998,25 @@ export interface components {
             description: string;
         };
         /**
+         * Description
+         * @description A text about a place that someone else wrote, with its author.
+         */
+        Description: {
+            /** Text */
+            text: string;
+            /**
+             * Author
+             * @description Such as "Wikipedia".
+             * @default
+             */
+            author: string;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+        };
+        /**
          * DishInput
          * @description Something from the menu.
          */
@@ -1665,6 +1684,13 @@ export interface components {
              * @description As entered, or else from an outside source.
              */
             phone_in_use: string;
+            /** @description From an outside source; the person's own words are in notes. */
+            description: components["schemas"]["Description"] | null;
+            /**
+             * Reviews Url
+             * @description A page with other people's reviews.
+             */
+            reviews_url: string;
             /** Matches */
             matches: components["schemas"]["MatchRead"][];
         };
@@ -1955,7 +1981,8 @@ export interface components {
              *       "website": "",
              *       "phone": "",
              *       "tags": [],
-             *       "closed_permanently": false
+             *       "closed_permanently": false,
+             *       "reviews_url": ""
              *     }
              */
             values: components["schemas"]["ProviderValues"];
@@ -1993,6 +2020,12 @@ export interface components {
              * @default false
              */
             closed_permanently: boolean;
+            description?: components["schemas"]["Description"] | null;
+            /**
+             * Reviews Url
+             * @default
+             */
+            reviews_url: string;
         };
         /**
          * RatingRead

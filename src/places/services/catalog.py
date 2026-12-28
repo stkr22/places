@@ -35,7 +35,7 @@ from places.models import (
 from places.models.base import utcnow
 from places.schemas.category import CategoryRef
 from places.schemas.place import CollectionRef, PhotoRead, PlaceRead, PlaceSummary
-from places.schemas.provider import HoursInUse, HoursVersion, MatchCandidate, MatchRead, UnclearMatch
+from places.schemas.provider import Description, HoursInUse, HoursVersion, MatchCandidate, MatchRead, UnclearMatch
 from places.schemas.visit import DishRead, RatingRead, VisitRead
 from places.services.errors import NotFoundError
 from places.services.hours import clearly_differ, is_open
@@ -272,6 +272,10 @@ class Catalog:
             hours_in_use=entry.hours_in_use,
             website_in_use=place.website or entry.provided_text("website"),
             phone_in_use=place.phone or entry.provided_text("phone"),
+            description=next(
+                (Description.model_validate(value.value) for value in entry.provided("description")), None
+            ),
+            reviews_url=entry.provided_text("reviews_url"),
             matches=[MatchRead.model_validate(match, from_attributes=True) for match in entry.matches],
         )
 
