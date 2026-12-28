@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/stkr22/places/compare/v0.3.0...v0.3.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* never guess travel times ([#7](https://github.com/stkr22/places/issues/7)) ([2bbc8ec](https://github.com/stkr22/places/commit/2bbc8ecd898290326b95791f16b59bedb359092b))
+
 ## [0.3.0](https://github.com/stkr22/places/compare/v0.2.0...v0.3.0) (2026-12-28)
 
 
