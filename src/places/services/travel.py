@@ -25,10 +25,6 @@ Point = tuple[float, float]
 
 _BATCH_SIZE = 500
 _KMH_TO_M_PER_MINUTE = 1000 / 60
-# Straight-line speeds that hardly anyone beats: even fast trains average less from station to station. They only decide
-# which places are worth asking about, and never say how long it takes.
-_TOP_SPEED_KMH = {"walk": 8, "bike": 40, "car": 150, "transit": 200}
-
 UNAVAILABLE_NOTE = (
     "Travel times are not available right now, so nothing is known to be within the limit. "
     "These are the matches that could be, closest first: give their distance, never a time."
@@ -69,7 +65,14 @@ class TravelAnswer:
 
 def possible(origin: Point, mode: str, max_minutes: int, destinations: Mapping[uuid.UUID, Point]) -> set[uuid.UUID]:
     """Return the places that are not too far away at any speed. Another continent needs no routing."""
-    reach = max_minutes * _TOP_SPEED_KMH[mode] * _KMH_TO_M_PER_MINUTE
+    settings = get_settings()
+    top_speed_kmh = {
+        "walk": settings.TOP_SPEED_WALK_KMH,
+        "bike": settings.TOP_SPEED_BIKE_KMH,
+        "car": settings.TOP_SPEED_CAR_KMH,
+        "transit": settings.TOP_SPEED_TRANSIT_KMH,
+    }
+    reach = max_minutes * top_speed_kmh[mode] * _KMH_TO_M_PER_MINUTE
     return {place_id for place_id, point in destinations.items() if distance_m(*origin, *point) <= reach}
 
 

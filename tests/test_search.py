@@ -227,6 +227,17 @@ async def test_only_places_that_could_be_in_reach_are_sent(
     assert travel.calls == []
 
 
+@pytest.mark.usefixtures("stored")
+@pytest.mark.parametrize("mode", ["walk", "bike", "car", "transit"])
+async def test_the_top_speed_can_be_set(
+    client: httpx.AsyncClient, travel: FakeTravelServer, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    monkeypatch.setattr(get_settings(), f"TOP_SPEED_{mode.upper()}_KMH", 1)
+    # 500 metres in 30 minutes: not even the Kunsthalle.
+    await names(client, **ORIGIN, mode=mode, max_minutes=30)
+    assert travel.calls == []
+
+
 async def test_radius_or_minutes(
     client: httpx.AsyncClient, stored: dict[str, dict[str, Any]], travel: FakeTravelServer
 ) -> None:

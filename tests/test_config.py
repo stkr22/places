@@ -15,6 +15,13 @@ def test_session_secret_is_required(monkeypatch: pytest.MonkeyPatch):
         Settings(_env_file=None)
 
 
+@pytest.mark.parametrize("speed", ["0", "-5", "nan", "fast"])
+def test_impossible_top_speeds_are_rejected(monkeypatch: pytest.MonkeyPatch, speed: str):
+    monkeypatch.setenv("TOP_SPEED_TRANSIT_KMH", speed)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, SESSION_SECRET_KEY=KEY)
+
+
 @pytest.mark.parametrize("seconds", [0, 60 * 60 * 24 * 181])
 def test_session_lifetime_outside_bounds_is_rejected(seconds: int):
     with pytest.raises(ValidationError):

@@ -82,6 +82,14 @@ class Settings(BaseSettings):
     # The first public transport search from a new spot needs four requests in a row there.
     TRAVEL_TIME_TIMEOUT_SECONDS: float = Field(default=20, gt=0)
 
+    # Straight-line speeds that hardly anyone beats: even fast trains average less from station to station. They only
+    # decide which places are worth asking about, and never say how long it takes. Lower ones send fewer places, but too
+    # low ones hide places that are in reach. travel-time-mcp has limits of its own for all but public transport.
+    TOP_SPEED_WALK_KMH: float = Field(default=8, gt=0, le=1000)
+    TOP_SPEED_BIKE_KMH: float = Field(default=40, gt=0, le=1000)
+    TOP_SPEED_CAR_KMH: float = Field(default=150, gt=0, le=1000)
+    TOP_SPEED_TRANSIT_KMH: float = Field(default=200, gt=0, le=1000)
+
     # Address lookup. The usage policy asks for a way to reach the operator (a URL or an email
     # address) in the User-Agent. Empty by default: it identifies you to a public service, so
     # sending it is the operator's decision.
