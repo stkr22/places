@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import {
-  AlertTriangle, ArrowLeft, CalendarPlus, ChevronDown, Clock, ExternalLink, Globe, Layers, MessageSquareText, Navigation, Pencil, Phone, Plus, Share2,
+  AlertTriangle, ArrowLeft, CalendarPlus, ChevronDown, CircleHelp, Clock, ExternalLink, Globe, Layers, MessageSquareText, Navigation, Pencil, Phone, Plus, Share2,
   ThumbsDown, ThumbsUp, Ticket, X,
 } from 'lucide-react';
 
@@ -10,6 +10,7 @@ import { requestRefresh, setInCollection } from '../api/mutations';
 import { placeQuery } from '../api/queries';
 import type { HoursVersion, PlaceRead, VisitRead } from '../api/types';
 import { CollectionDialog } from '../components/CollectionDialog';
+import { Dialog } from '../components/ui/Dialog';
 import { MatchChoice } from '../components/MatchChoice';
 import { useGoBack } from '../components/PanelHeader';
 import { FailedUploads, Lightbox, PhotoButtons, PhotoStrip, useUpload } from '../components/Photos';
@@ -31,11 +32,12 @@ export function PlacePage() {
   const { search } = useLocation();
   const goBack = useGoBack('/');
   const [photoId, setPhotoId] = useState<string>();
-  const [dialog, setDialog] = useState<'share' | 'collections'>();
+  const [dialog, setDialog] = useState<'share' | 'collections' | 'matches'>();
   const upload = useUpload(place.id);
   const [failed, setFailed] = useState<FailedUpload[]>([]);
   const sendPhotos = (files: File[], keep: FailedUpload[]) => upload.mutate(files, { onSuccess: (missing) => setFailed([...keep, ...missing]) });
   const tags = [...place.tags, ...place.provider_tags];
+  const unclear = place.matches.filter(({ status }) => status === 'unclear');
   const cover = place.photos.find((photo) => photo.is_cover);
 
   return (
@@ -50,9 +52,16 @@ export function PlacePage() {
           <button type="button" aria-label="Back" className="btn-float" onClick={goBack}>
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <Link to={{ pathname: `/places/${place.id}/edit`, search }} aria-label="Edit place" className="btn-float">
-            <Pencil className="h-5 w-5" />
-          </Link>
+          <div className="flex gap-2">
+            {unclear.length > 0 && (
+              <button type="button" aria-label="Needs a look" title="Needs a look" className="btn-float text-warn" onClick={() => setDialog('matches')}>
+                <CircleHelp className="h-5 w-5" />
+              </button>
+            )}
+            <Link to={{ pathname: `/places/${place.id}/edit`, search }} aria-label="Edit place" className="btn-float">
+              <Pencil className="h-5 w-5" />
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -112,16 +121,6 @@ export function PlacePage() {
 
         <Practical place={place} />
 
-        {place.matches
-          .filter(({ status }) => status === 'unclear')
-          .map(({ provider, candidates }) => (
-            <section key={provider}>
-              <h2 className="section-title">Which one is it on {sourceName(provider)}?</h2>
-              <p className="mb-3 mt-1 text-muted">Its opening hours then appear here.</p>
-              <MatchChoice placeId={place.id} provider={provider} candidates={candidates} />
-            </section>
-          ))}
-
         <section>
           <h2 className="section-title mb-2">Open in</h2>
           <div className="grid grid-cols-2 gap-2">
@@ -171,6 +170,13 @@ export function PlacePage() {
 
       {photoId && <Lightbox photos={place.photos} startId={photoId} onClose={() => setPhotoId(undefined)} />}
       {dialog === 'share' && <SharePlaceDialog place={place} onClose={() => setDialog(undefined)} />}
+      {/* Upkeep, so it waits behind the button instead of standing between the hours and the map links. */}
+      {dialog === 'matches' && unclear[0] && (
+        <Dialog title={`Which one is it on ${sourceName(unclear[0].provider)}?`} onClose={() => setDialog(undefined)}>
+          <p className="mb-3 text-muted">Opening hours and contact details can then come from there.</p>
+          <MatchChoice placeId={place.id} provider={unclear[0].provider} candidates={unclear[0].candidates} />
+        </Dialog>
+      )}
       {dialog === 'collections' && <CollectionDialog place={place} onClose={() => setDialog(undefined)} />}
     </article>
   );
@@ -382,9 +388,12 @@ function HoursOrigin({ place }: { place: PlaceRead }) {
       <span>
         <Origin version={place.hours_in_use} />
       </span>
-      <button type="button" className="min-h-11 underline underline-offset-4" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
-        Check again
-      </button>
+      {/* The worker only asks OpenStreetMap; nothing refreshes what was copied from elsewhere. */}
+      {place.hours_in_use.source === 'osm' && (
+        <button type="button" className="min-h-11 underline underline-offset-4" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+          Check again
+        </button>
+      )}
     </p>
   );
 }

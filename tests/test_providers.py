@@ -188,10 +188,12 @@ async def test_an_unclear_match_waits_for_a_decision(
     await report(worker, place, status="unclear", external_id="", candidates=near)
     waiting = (await client.get("/api/v1/matches/unclear")).json()
     assert [(match["name"], len(match["candidates"])) for match in waiting] == [("Café Amsel", 2)]
+    assert (await read(client, place))["needs_review"]
 
     decision = f"/api/v1/places/{place['id']}/matches/osm"
     assert (await client.put(decision, json={"external_id": "node/9"})).status_code == 400
     assert (await client.put(decision, json={"external_id": "node/2"})).status_code == 204
+    assert not (await read(client, place))["needs_review"]
     assert await due(worker) == [("Café Amsel", "node/2")]
     # An answer that the worker had prepared before the decision doesn't undo it.
     await report(worker, place, status="unclear", external_id="", candidates=near)

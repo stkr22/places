@@ -1725,6 +1725,11 @@ export interface components {
              * @description Whether an outside source reports the place closed for good.
              */
             closed_permanently: boolean;
+            /**
+             * Needs Review
+             * @description Whether a person has to say which entry of an outside source it is.
+             */
+            needs_review: boolean;
             links: components["schemas"]["MapLinks"];
             /** Notes */
             notes: string;
@@ -1868,6 +1873,11 @@ export interface components {
              * @description Whether an outside source reports the place closed for good.
              */
             closed_permanently: boolean;
+            /**
+             * Needs Review
+             * @description Whether a person has to say which entry of an outside source it is.
+             */
+            needs_review: boolean;
             links: components["schemas"]["MapLinks"];
             /**
              * Open At Requested Time
@@ -1965,6 +1975,11 @@ export interface components {
              * @description Whether an outside source reports the place closed for good.
              */
             closed_permanently: boolean;
+            /**
+             * Needs Review
+             * @description Whether a person has to say which entry of an outside source it is.
+             */
+            needs_review: boolean;
             links: components["schemas"]["MapLinks"];
         };
         /**

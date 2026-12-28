@@ -343,6 +343,7 @@ class Catalog:
             "hours_disputed": bool(hours and hours.disputed),
             "provider_tags": entry.provider_tags,
             "closed_permanently": bool(entry.provided("closed_permanently")),
+            "needs_review": any(match.status == MatchStatus.UNCLEAR for match in entry.matches),
             "links": map_links(place),
         }
 

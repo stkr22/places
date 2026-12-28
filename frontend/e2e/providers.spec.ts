@@ -60,6 +60,22 @@ test('an unclear match is settled with one tap', async ({ page, api, tag }) => {
   expect(matches).toMatchObject([{ status: 'linked', external_id: 'node/2' }]);
 });
 
+test('a place that needs a look says so and asks on request', async ({ page, api, tag }) => {
+  const place = await api.place({ name: `Zweifel ${tag}` });
+  const report = await worker(page.request, tag);
+  await report(place.id, { status: 'unclear', candidates: [{ external_id: 'node/1', name: `Doppel ${tag}`, detail: 'cafe', distance_m: 10 }] });
+  await page.goto(`/?q=${tag}`);
+  const row = page.getByRole('link', { name: place.name });
+  await expect(row.getByRole('img', { name: 'Needs a look' })).toBeVisible();
+  await row.click();
+  await expect(page.getByRole('heading', { name: place.name, level: 1 })).toBeVisible();
+  await expect(page.getByText(`Doppel ${tag}`)).toBeHidden();
+  await page.getByRole('button', { name: 'Needs a look' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: `Doppel ${tag}` }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Needs a look' })).toBeHidden();
+});
+
 test('a closed place is flagged and stays', async ({ page, api, tag }) => {
   const place = await api.place({ name: `Gone ${tag}` });
   await (await worker(page.request, tag))(place.id, { status: 'linked', external_id: 'node/1', values: { closed_permanently: true } });

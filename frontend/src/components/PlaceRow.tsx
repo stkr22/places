@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { CircleHelp } from 'lucide-react';
 
 import type { PlaceResult } from '../api/types';
 import { formatDay, formatDistance, formatTravel } from '../lib/format';
@@ -42,6 +43,7 @@ export function PlaceRow({ place, distance, search, current }: Props) {
           {place.address || place.category.name}
         </span>
         <span className="block truncate text-[0.95rem] text-muted">
+          {place.needs_review && <CircleHelp role="img" aria-label="Needs a look" className="mr-1.5 inline h-4 w-4 align-[-0.15em] text-warn" />}
           {place.visit_count === 0 ? 'Not visited yet' : `Last visit: ${lastVisit(place.last_visit)}`}
         </span>
       </span>

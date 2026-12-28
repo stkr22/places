@@ -129,6 +129,7 @@ class PlaceSummary(BaseModel):
     hours_disputed: bool
     provider_tags: list[str] = Field(description="Tags from outside sources, such as the cuisine.")
     closed_permanently: bool = Field(description="Whether an outside source reports the place closed for good.")
+    needs_review: bool = Field(description="Whether a person has to say which entry of an outside source it is.")
     links: MapLinks
 
 
