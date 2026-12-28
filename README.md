@@ -14,7 +14,8 @@ It keeps your favourite places with notes, photos, ratings and a log of visits, 
 - **Navigate:** one tap opens directions in Google Maps.
 - **Install:** add it to the home screen of a phone, or install it from a desktop browser. It opens in a window of its
   own; it needs a connection.
-- **Agents:** an MCP server at `/mcp`, with tokens created under Settings.
+- **Agents:** an MCP server at `/mcp`, with tokens created under Settings. Its answers are short enough for small models,
+  and with a travel-time server it finds places by the time it takes to get there.
 - **Import and export:** starred places, reviews and saved lists from Google Takeout; JSON and GeoJSON out.
 
 ## Quick start
