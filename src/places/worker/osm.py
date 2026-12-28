@@ -104,7 +104,7 @@ def _report(place: DuePlace, elements: list[_Element]) -> ProviderReport:
         Entry(external_id, _names(element.tags), _kind(element.tags), element.distance(place))
         for external_id, element in known.items()
     ]
-    chosen, doubtful = choose(place.name, entries)
+    chosen, doubtful = choose((place.name, *place.other_names), entries)
     if chosen:
         return _linked(known[chosen.external_id])
     if doubtful:

@@ -265,3 +265,13 @@ async def test_links_to_map_apps_open_the_entry(client: httpx.AsyncClient, add_p
         {"osm_id": "https://www.openstreetmap.org/#map=5/1/1"},
     ):
         assert (await client.patch(path, json=wrong)).status_code == 422, wrong
+
+
+async def test_other_names_help_the_worker_and_the_search(
+    worker: httpx.AsyncClient, client: httpx.AsyncClient, add_place: AddPlace
+):
+    place = await add_place("Aozora Coffee")
+    await report(worker, place, "apple", values={"names": ["青空珈琲"]})
+    (found,) = (await worker.get("/worker/osm/due")).json()
+    assert found["other_names"] == ["青空珈琲"]
+    assert len((await client.get("/api/v1/places", params={"text": "青空"})).json()["results"]) == 1

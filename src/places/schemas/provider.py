@@ -37,6 +37,9 @@ class ProviderValues(Schema):
     closed_permanently: bool = False
     description: Description | None = None
     reviews_url: WebAddress = ""
+    names: Annotated[list[ShortText], Field(max_length=20)] = Field(
+        default=[], description="Other names, such as the one in the local language."
+    )
 
 
 class MatchCandidate(Schema):
@@ -64,6 +67,7 @@ class DuePlace(BaseModel):
 
     id: uuid.UUID
     name: str
+    other_names: list[str] = Field(default=[], description="From other providers.")
     lat: float
     lon: float
     external_id: str = Field(description="The linked entry; empty means that it has to be found first.")

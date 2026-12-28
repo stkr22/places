@@ -1072,6 +1072,12 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Other Names
+             * @description From other providers.
+             * @default []
+             */
+            other_names: string[];
             /** Lat */
             lat: number;
             /** Lon */
@@ -2035,7 +2041,8 @@ export interface components {
              *       "phone": "",
              *       "tags": [],
              *       "closed_permanently": false,
-             *       "reviews_url": ""
+             *       "reviews_url": "",
+             *       "names": []
              *     }
              */
             values: components["schemas"]["ProviderValues"];
@@ -2079,6 +2086,12 @@ export interface components {
              * @default
              */
             reviews_url: string;
+            /**
+             * Names
+             * @description Other names, such as the one in the local language.
+             * @default []
+             */
+            names: string[];
         };
         /**
          * RatingRead

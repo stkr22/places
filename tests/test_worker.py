@@ -23,8 +23,8 @@ def entry(name: str, distance: float, *others: str) -> Entry:
     return Entry(name, (name, *others), "", distance)
 
 
-def result(name: str, *entries: Entry) -> str | list[str]:
-    chosen, doubtful = choose(name, entries)
+def result(name: str | tuple[str, ...], *entries: Entry) -> str | list[str]:
+    chosen, doubtful = choose((name,) if isinstance(name, str) else name, entries)
     return chosen.names[0] if chosen else [e.names[0] for e in doubtful]
 
 
@@ -41,12 +41,15 @@ def result(name: str, *entries: Entry) -> str | list[str]:
         # The café next door must not win because of the word "coffee".
         ("Aozora Coffee", [entry("黒猫珈琲", 6, "Kuroneko Coffee"), entry("青空珈琲", 8)], ["黒猫珈琲", "青空珈琲"]),
         ("Aozora Coffee", [entry("Coffee", 3)], ["Coffee"]),
+        # With the local name, neighbours in that script are no longer worth a question.
+        (("Aozora Coffee", "青空珈琲"), [entry("黒猫歯科", 6), entry("青空珈琲", 8)], "青空珈琲"),
+        (("Aozora Coffee", "青空珈琲"), [entry("黒猫歯科", 6)], []),
         # The right name, but too far away.
         ("Grünkern", [entry("Grünkern", 140)], ["Grünkern"]),
         ("Café Amsel", [entry("Musterstraße", 56), entry("Friseur Kamm", 5)], []),
     ],
 )  # fmt: skip
-def test_only_clear_matches_are_linked(name: str, entries: list[Entry], expected: str | list[str]):
+def test_only_clear_matches_are_linked(name: str | tuple[str, ...], entries: list[Entry], expected: str | list[str]):
     assert result(name, *entries) == expected
 
 

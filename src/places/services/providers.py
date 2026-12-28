@@ -1,6 +1,7 @@
 """Matches and values from outside sources. They never change a place's own fields."""
 
 import uuid
+from collections import defaultdict
 from datetime import timedelta
 
 from sqlalchemy import or_
@@ -40,15 +41,23 @@ async def due_places(session: AsyncSession, provider: str, limit: int) -> list[D
         .order_by(col(ProviderMatch.checked_at).nulls_first(), col(Place.created_at))
         .limit(limit)
     )
+    due = (await session.exec(query)).all()
+    names: dict[uuid.UUID, list[str]] = defaultdict(list)
+    stored = select(ProviderValue).where(
+        col(ProviderValue.field) == "names", col(ProviderValue.place_id).in_([place.id for place, _ in due])
+    )
+    for value in (await session.exec(stored)).all():
+        names[value.place_id] += value.value
     return [
         DuePlace(
             id=place.id,
             name=place.name,
+            other_names=names[place.id],
             lat=place.lat,
             lon=place.lon,
             external_id=match.external_id if match is not None and match.status == MatchStatus.LINKED else "",
         )
-        for place, match in (await session.exec(query)).all()
+        for place, match in due
     ]
 
 

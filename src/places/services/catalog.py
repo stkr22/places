@@ -176,7 +176,8 @@ class PlaceEntry:
     def text(self) -> str:
         """Return everything a text search looks at, folded."""
         place = self.place
-        own = fold(" ".join((place.name, place.address, self.category.name, *self.all_tags, place.notes)))
+        names = (name for value in self.provided("names") for name in value.value)
+        own = fold(" ".join((place.name, *names, place.address, self.category.name, *self.all_tags, place.notes)))
         return " ".join((own, *(entry.text() for entry in self.visits)))
 
     def open_at(self, moment: datetime) -> bool | None:
