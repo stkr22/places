@@ -2,17 +2,19 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Header, HTTPException, Query, status
 
 from places.auth import CurrentUser, SessionDep
-from places.schemas.common import Latitude, Longitude
 from places.schemas.lookup import AreaRead, Candidate
-from places.services.borders import area_around
+from places.services.borders import search_areas
 from places.services.catalog import load_catalog
 from places.services.geocode import GeocoderUnavailableError, get_geocoder
 from places.services.search import lookup_bias
 
 router = APIRouter(tags=["lookup"])
+
+# What the browser asks for, passed on so that names come back as this person knows them.
+Languages = Annotated[str, Header(alias="Accept-Language", pattern=r"^[ -~]*$")]
 
 
 @router.get("/lookup")
@@ -29,17 +31,15 @@ async def lookup(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
 
 
-@router.get("/lookup/area")
-async def lookup_area(
-    name: Annotated[str, Query(min_length=2, max_length=200)],
-    lat: Annotated[Latitude, Query()],
-    lon: Annotated[Longitude, Query()],
+@router.get("/lookup/areas")
+async def lookup_areas(
+    text: Annotated[str, Query(min_length=2, max_length=200)],
     _user: CurrentUser,
-    session: SessionDep,
-) -> AreaRead | None:
-    """Return the city or region with this name around the point, or null if it has no borders."""
+    accept_language: Languages = "",
+) -> list[AreaRead]:
+    """Return cities, regions and countries with this name. Not for use while typing, which the server forbids."""
     try:
-        area = await area_around(session, name, lat, lon)
+        areas = await search_areas(text, accept_language)
     except GeocoderUnavailableError as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
-    return AreaRead(id=area.id, name=area.name) if area else None
+    return [AreaRead.model_validate(area, from_attributes=True) for area in areas]

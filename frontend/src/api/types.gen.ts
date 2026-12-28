@@ -576,7 +576,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/lookup/area": {
+    "/api/v1/lookup/areas": {
         parameters: {
             query?: never;
             header?: never;
@@ -584,10 +584,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lookup Area
-         * @description Return the city or region with this name around the point, or null if it has no borders.
+         * Lookup Areas
+         * @description Return cities, regions and countries with this name. Not for suggestions while typing: the server forbids that.
          */
-        get: operations["lookup_area_api_v1_lookup_area_get"];
+        get: operations["lookup_areas_api_v1_lookup_areas_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -854,8 +854,16 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /** Full Name */
+            /**
+             * Full Name
+             * @description With what it is part of, to tell namesakes apart.
+             */
             full_name: string;
+            /**
+             * Aliases
+             * @description What it was looked up as, in lower case and without accents.
+             */
+            aliases: string[];
             /**
              * Fetched At
              * Format: date-time
@@ -874,6 +882,11 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Full Name
+             * @description With what it is part of, to tell namesakes apart.
+             */
+            full_name: string;
         };
         /**
          * AuthKind
@@ -3739,14 +3752,14 @@ export interface operations {
             };
         };
     };
-    lookup_area_api_v1_lookup_area_get: {
+    lookup_areas_api_v1_lookup_areas_get: {
         parameters: {
             query: {
-                name: string;
-                lat: number;
-                lon: number;
+                text: string;
             };
-            header?: never;
+            header?: {
+                "Accept-Language"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3758,7 +3771,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AreaRead"] | null;
+                    "application/json": components["schemas"]["AreaRead"][];
                 };
             };
             /** @description Validation Error */
@@ -4047,7 +4060,9 @@ export interface operations {
     reload_areas_api_v1_areas_reload_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Accept-Language"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4060,6 +4075,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AreaListing"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

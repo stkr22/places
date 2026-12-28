@@ -308,19 +308,25 @@ async def test_an_area_by_name_says_which_one_was_meant(client: httpx.AsyncClien
     assert "radius_m" in unavailable.text
 
 
-async def test_lookup_of_an_area(client: httpx.AsyncClient, borders: FakeBorders) -> None:
-    params = {"name": "Musterstadt", "lat": 52.55, "lon": 13.39}
-    found = await client.get("/api/v1/lookup/area", params=params)
-    assert found.json() == {"id": "relation/1", "name": "Musterstadt"}
-    # Another town of that name elsewhere is not the one that was chosen.
-    assert (await client.get("/api/v1/lookup/area", params={**params, "lat": 48})).json() is None
-    borders.asked.clear()
+@pytest.mark.usefixtures("stored")
+async def test_an_area_is_looked_up_and_stored_once_it_is_used(client: httpx.AsyncClient, borders: FakeBorders) -> None:
+    found = await client.get("/api/v1/lookup/areas", params={"text": "Musterstadt"})
+    assert found.json() == [{"id": "relation/1", "name": "Musterstadt", "full_name": "Musterstadt, Deutschland"}]
+    assert (await client.get("/api/v1/lookup/areas", params={"text": "Nirgendwo"})).json() == []
+    assert (await client.get("/api/v1/areas")).json() == []
+    assert len(await names(client, area="relation/1")) == 2
+    (listed,) = (await client.get("/api/v1/areas")).json()
+    assert (listed["id"], listed["aliases"]) == ("relation/1", ["musterstadt"])
     borders.down = True
-    assert (await client.get("/api/v1/lookup/area", params=params)).json()["id"] == "relation/1"
-    # That this name has no borders there is remembered as well.
-    assert (await client.get("/api/v1/lookup/area", params={**params, "lat": 48})).json() is None
-    assert borders.asked == []
-    assert (await client.get("/api/v1/lookup/area", params={**params, "name": "Neustadt"})).status_code == 503
+    assert (await client.get("/api/v1/lookup/areas", params={"text": "Musterstadt"})).status_code == 503
+
+
+@pytest.mark.usefixtures("stored")
+async def test_an_area_combines_with_a_text_and_a_distance(client: httpx.AsyncClient) -> None:
+    assert await names(client, area="relation/1", text="trattoria") == ["Trattoria"]
+    near = {"lat": 52.55, "lon": 13.39, "radius_m": 20_000_000}
+    assert set(await names(client, area="relation/1", **near)) == {"Trattoria", "Kunsthalle"}
+    assert await names(client, area="relation/1", lat=0, lon=0, radius_m=1) == []
 
 
 async def test_borders_are_reloaded_on_request(client: httpx.AsyncClient, borders: FakeBorders) -> None:

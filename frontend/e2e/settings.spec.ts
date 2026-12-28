@@ -37,7 +37,7 @@ test('import a Google export after checking it', async ({ page, tag }) => {
 });
 
 test('borders can be reloaded', async ({ page }) => {
-  const area = { id: 'relation/1', name: 'Musterstadt', full_name: 'Musterstadt, Deutschland', fetched_at: '2025-03-01T12:00:00Z' };
+  const area = { id: 'relation/1', name: 'Musterstadt', full_name: 'Musterstadt, Deutschland', aliases: [], fetched_at: '2025-03-01T12:00:00Z' };
   await page.route('**/api/v1/areas', (route) => route.fulfill({ json: [area] }));
   await page.route('**/api/v1/areas/reload', (route) => route.fulfill({ json: [{ ...area, fetched_at: '2025-04-02T12:00:00Z' }] }));
   await page.goto('/settings');

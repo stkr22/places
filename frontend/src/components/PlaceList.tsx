@@ -87,7 +87,7 @@ export function PlaceList({ results, filters, search, currentId, onReset, onPick
   const unknown = data.unknown_hours > 0 && `${data.unknown_hours} more ${data.unknown_hours === 1 ? 'place fits, but its' : 'places fit, but their'} opening hours are unknown.`;
   if (places.length === 0) {
     return hasFilters(filters) ? (
-      <Message text={unknown || (filters.near ? 'Nothing within reach. Look further away or drop a filter.' : 'No place matches these filters.')}>
+      <Message text={unknown || (filters.near ? 'Nothing within reach. Look further away or drop a filter.' : filters.area ? 'None of your places there match. Look in another region or drop a filter.' : 'No place matches these filters.')}>
         <button type="button" className="btn-secondary" onClick={onReset}>
           Clear all filters
         </button>
@@ -112,7 +112,7 @@ export function PlaceList({ results, filters, search, currentId, onReset, onPick
           <li key={place.id} className="[contain-intrinsic-size:auto_90px] [content-visibility:auto]">
             <PlaceRow
               place={place}
-              distance={filters.near && filters.mode === 'radius' ? (place.distance_m ?? undefined) : anchor && (!filters.near || filters.mode === 'area') ? distanceM(anchor, place) : undefined}
+              distance={filters.near && filters.mode === 'radius' ? (place.distance_m ?? undefined) : anchor && !filters.near ? distanceM(anchor, place) : undefined}
               search={search}
               current={place.id === currentId}
             />

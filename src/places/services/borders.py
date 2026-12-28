@@ -9,6 +9,7 @@ from typing import Literal
 
 import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
+from sqlalchemy.orm import defer
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -22,7 +23,8 @@ from places.services.text import fold
 
 logger = logging.getLogger(__name__)
 
-_MAX_MISSES = 1000
+# Areas that were found and not stored yet.
+_MAX_FOUND = 50
 _MAX_SHAPES = 50
 _MAX_RESULTS = 10
 # The most that Nominatim takes at once.
@@ -31,8 +33,6 @@ _MAX_IDS = 50
 _TIMEOUT_SECONDS = 20
 # In degrees, about 50 metres: nobody notices, and a city's border shrinks to some kilobytes.
 _SIMPLIFY = 0.0005
-# How far around the point results are preferred, in degrees.
-_BIAS = 1
 _BANDS = 500
 _ID = re.compile(r"(relation|way)/\d{1,19}")
 
@@ -110,31 +110,42 @@ class BorderClient:
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
         """Create the client; ``transport`` replaces the network in tests."""
         self._transport = transport
-        # Names without borders, such as streets. Not worth storing, but nobody needs to ask twice in a row.
-        self.misses: set[tuple[str, float, float]] = set()
+        # What a search offered, so that the choice needs no second request.
+        self._found: dict[str, Area] = {}
 
-    async def search(self, name: str, near: tuple[float, float] | None = None) -> list[Area]:
-        """Return areas with this name, best known first, or rather those near a point."""
-        params = {"q": name, "limit": str(_MAX_RESULTS)}
-        if near:
-            lat, lon = near
-            params["viewbox"] = f"{lon - _BIAS},{lat - _BIAS},{lon + _BIAS},{lat + _BIAS}"
-        return await self._request("search", params)
+    async def search(self, name: str, languages: str = "") -> list[Area]:
+        """Return areas with this name, best known first."""
+        areas = await self._request("search", {"q": name, "limit": str(_MAX_RESULTS)}, languages)
+        if len(self._found) + len(areas) > _MAX_FOUND:
+            self._found.clear()
+        self._found |= {area.id: area for area in areas}
+        return areas
 
-    async def by_ids(self, ids: Iterable[str]) -> list[Area]:
+    async def by_id(self, area_id: str) -> Area | None:
+        """Return the area with this id, from the last searches if possible."""
+        if area_id in self._found:
+            # A copy, because storing it ties the object to a database session.
+            return Area(**self._found[area_id].model_dump())
+        return next(iter(await self.by_ids([area_id])), None)
+
+    async def by_ids(self, ids: Iterable[str], languages: str = "") -> list[Area]:
         """Return the areas with these ids that still exist."""
         found: list[Area] = []
         for some in batched(ids, _MAX_IDS, strict=False):
             short = ",".join(f"{kind[0].upper()}{number}" for kind, number in (area_id.split("/") for area_id in some))
-            found += await self._request("lookup", {"osm_ids": short})
+            found += await self._request("lookup", {"osm_ids": short}, languages)
         return found
 
-    async def _request(self, path: str, params: dict[str, str]) -> list[Area]:
+    async def _request(self, path: str, params: dict[str, str], languages: str) -> list[Area]:
         params |= {"format": "jsonv2", "polygon_geojson": "1", "polygon_threshold": f"{_SIMPLIFY}"}
+        headers = {"User-Agent": user_agent()}
+        if languages:
+            # Otherwise every area has the name that is used there.
+            headers["Accept-Language"] = languages
         url = f"{get_settings().BORDERS_URL.rstrip('/')}/{path}"
         try:
             async with httpx.AsyncClient(transport=self._transport, timeout=_TIMEOUT_SECONDS) as client:
-                response = await client.get(url, params=params, headers={"User-Agent": user_agent()})
+                response = await client.get(url, params=params, headers=headers)
                 response.raise_for_status()
             results = _RESULTS.validate_json(response.content)
         except (httpx.HTTPError, ValidationError) as error:
@@ -177,23 +188,9 @@ def shape_of(area: Area) -> Shape:
     return _shapes[key]
 
 
-async def area_around(session: AsyncSession, name: str, lat: float, lon: float) -> Area | None:
-    """Return the area with this name that the point lies in. A street or a restaurant has none."""
-    for area in await _known_as(session, name):
-        if shape_of(area).contains(lat, lon):
-            return area
-    client = get_border_client()
-    miss = (fold(name), round(lat, 2), round(lon, 2))
-    if miss in client.misses:
-        return None
-    found = await client.search(name, near=(lat, lon))
-    area = next((area for area in found if shape_of(area).contains(lat, lon)), None)
-    if area is None:
-        if len(client.misses) >= _MAX_MISSES:
-            client.misses.clear()
-        client.misses.add(miss)
-        return None
-    return await _store(session, area, alias=name)
+async def search_areas(text: str, languages: str = "") -> list[Area]:
+    """Return areas with this name to choose from. Only the one that is then used gets stored."""
+    return await get_border_client().search(text, languages)
 
 
 async def find_area(session: AsyncSession, text: str) -> Area | None:
@@ -203,8 +200,9 @@ async def find_area(session: AsyncSession, text: str) -> Area | None:
         stored = await session.get(Area, text)
         if stored is not None:
             return stored
-        found = await get_border_client().by_ids([text])
-        return await _store(session, found[0]) if found else None
+        found = await get_border_client().by_id(text)
+        # Chosen by hand, so from now on the name alone means this one.
+        return await _store(session, found, alias=found.name) if found else None
     known = await _known_as(session, text)
     if len(known) == 1:
         return known[0]
@@ -214,16 +212,18 @@ async def find_area(session: AsyncSession, text: str) -> Area | None:
 
 async def list_areas(session: AsyncSession) -> list[Area]:
     """Return the stored areas by name."""
-    return sorted((await session.exec(select(Area))).all(), key=lambda area: fold(area.full_name))
+    # Without the rings, which can be megabytes and are not part of any list.
+    rows = await session.exec(select(Area).options(defer(col(Area.rings))))  # ty: ignore[invalid-argument-type]
+    return sorted(rows.all(), key=lambda area: fold(area.full_name))
 
 
-async def reload_areas(session: AsyncSession) -> list[Area]:
+async def reload_areas(session: AsyncSession, languages: str = "") -> list[Area]:
     """Fetch the borders of all stored areas again. One that no longer exists keeps its old ones."""
     ids = (await session.exec(select(Area.id))).all()
     # Ends the reading: no transaction stays open while the server thinks.
     await session.commit()
     if ids:
-        for area in await get_border_client().by_ids(ids):
+        for area in await get_border_client().by_ids(ids, languages):
             await _store(session, area)
     return await list_areas(session)
 

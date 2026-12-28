@@ -19,7 +19,6 @@ import type {
   TagRead,
   UnclearMatch,
 } from './types';
-import type { Point } from '../lib/geolocation';
 
 export const meQuery = queryOptions({
   queryKey: ['me'] as const,
@@ -105,14 +104,13 @@ export const lookupQuery = (text: string) =>
     meta: { errorToast: false },
   });
 
-/** Null if the point's name has no borders, as with a street. */
-export const areaQuery = (name: string, { lat, lon }: Point) =>
+/** Only for a finished name: the server behind it forbids asking while someone types. */
+export const areaLookupQuery = (text: string) =>
   queryOptions({
-    queryKey: ['area', name, lat, lon] as const,
-    queryFn: ({ signal }) =>
-      api<AreaRead | null>(`/api/v1/lookup/area?${new URLSearchParams({ name, lat: `${lat}`, lon: `${lon}` })}`, { signal }),
+    queryKey: ['lookup', 'areas', text] as const,
+    queryFn: ({ signal }) => api<AreaRead[]>(`/api/v1/lookup/areas?${new URLSearchParams({ text })}`, { signal }),
     staleTime: Infinity,
     retry: false,
-    // The radius is there instead.
+    // The dialog says so itself.
     meta: { errorToast: false },
   });

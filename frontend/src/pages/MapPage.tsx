@@ -9,6 +9,7 @@ import { FilterBar } from '../components/FilterBar';
 import { FilterDialog, NearbyDialog } from '../components/FilterDialogs';
 import { MapView } from '../components/map/MapView';
 import { PlaceList, ResultsHeader } from '../components/PlaceList';
+import { RegionDialog } from '../components/RegionDialog';
 import { PEEK_PX, Sheet } from '../components/Sheet';
 import type { SheetStop } from '../components/Sheet';
 import { useToast } from '../components/Toast';
@@ -32,7 +33,7 @@ export function MapPage() {
   const isList = !!useMatch({ path: '/', end: true });
   const placeId = useMatch('/places/:id/*')?.params.id;
 
-  const [dialog, setDialog] = useState<'filters' | 'nearby'>();
+  const [dialog, setDialog] = useState<'filters' | 'nearby' | 'region'>();
   const [picking, setPicking] = useState<Filters>();
   const [following, setFollowing] = useState(false);
   const [showAll, setShowAll] = useState(0);
@@ -74,7 +75,7 @@ export function MapPage() {
     setPicking(undefined);
   };
 
-  const bar = <FilterBar filters={filters} onChange={change} onNearby={() => setDialog('nearby')} onMore={() => setDialog('filters')} />;
+  const bar = <FilterBar filters={filters} onChange={change} onNearby={() => setDialog('nearby')} onRegion={() => setDialog('region')} onMore={() => setDialog('filters')} />;
   const list = <PlaceList results={results} filters={filters} search={search} currentId={placeId} onReset={() => setSearchParams({})} onPickPoint={() => setPicking(filters)} onAnywhere={() => change({ ...filters, near: undefined })} />;
   const header = <ResultsHeader results={results} filters={filters} />;
 
@@ -105,7 +106,7 @@ export function MapPage() {
           ready={results.isCurrent && !results.isLocating}
           selectedId={placeId}
           position={geolocation.position}
-          origin={typeof filters.near === 'object' && filters.mode !== 'area' ? filters.near : undefined}
+          origin={typeof filters.near === 'object' ? filters.near : undefined}
           following={following}
           onStopFollowing={() => setFollowing(false)}
           onSelect={(id) => void navigate({ pathname: `/places/${id}`, search })}
@@ -165,6 +166,7 @@ export function MapPage() {
       )}
 
       {dialog === 'filters' && <FilterDialog filters={filters} onApply={apply} onClose={() => setDialog(undefined)} />}
+      {dialog === 'region' && <RegionDialog filters={filters} onApply={apply} onClose={() => setDialog(undefined)} />}
       {dialog === 'nearby' && (
         <NearbyDialog
           filters={filters}

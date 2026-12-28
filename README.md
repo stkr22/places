@@ -5,7 +5,7 @@ A self-hosted places app: a FastAPI + SQLite backend that also serves the React 
 It keeps your favourite places with notes, photos, ratings and a log of visits, on a map and in a list:
 
 - **Find:** search across names, notes and dishes; filter by category, tag, rating, price, liked, still to explore or open now;
-  look within the borders of a city or region; or ask what you can reach in 20 minutes on foot, by bike, public
+  look within the borders of a city, region or country; or ask what you can reach in 20 minutes on foot, by bike, public
   transport or car.
 - **Remember:** log a visit in seconds, with or without a rating. Everyone who signs in shares the same places, and each
   person rates for themselves. Mark places as closed, for good or until they open again.

@@ -163,14 +163,16 @@ class FakeBorders:
     """Knows one square town."""
 
     def __init__(self) -> None:
-        self.misses: set[tuple[str, float, float]] = set()
         self.asked: list[str] = []
         self.down = False
 
-    async def search(self, name: str, near: tuple[float, float] | None = None) -> list[Area]:
+    async def search(self, name: str, languages: str = "") -> list[Area]:
         return self._answer(name, known=name.casefold() == "musterstadt")
 
-    async def by_ids(self, ids: Iterable[str]) -> list[Area]:
+    async def by_id(self, area_id: str) -> Area | None:
+        return next(iter(await self.by_ids([area_id])), None)
+
+    async def by_ids(self, ids: Iterable[str], languages: str = "") -> list[Area]:
         ids = list(ids)
         return self._answer(*ids, known="relation/1" in ids)
 
