@@ -137,23 +137,54 @@ async def test_website_hours_beat_osm_and_a_clear_difference_is_flagged(
     assert hours["week"]["mon"] == []
 
 
-async def test_apple_beats_osm_and_loses_to_the_website(
-    worker: httpx.AsyncClient, client: httpx.AsyncClient, session: AsyncSession, add_place: AddPlace
+async def test_checked_hours_stand_until_a_newer_source_disagrees(
+    worker: httpx.AsyncClient, client: httpx.AsyncClient, add_place: AddPlace
 ):
-    place = await add_place()
-    for provider, close, phone in (("osm", "20:00", "+49 30 1"), ("apple", "21:00", "+49 30 2")):
-        values = {"opening_hours": {"week": daily("11:00", close)}, "phone": phone, "tags": [provider]}
-        await report(worker, place, provider, values=values)
-    found = await read(client, place)
-    assert (found["hours_source"], found["phone_in_use"], found["provider_tags"]) == (
-        "apple",
-        "+49 30 2",
-        ["apple", "osm"],
-    )
+    place = await add_place(opening_hours=daily("11:00", "20:00"), hours_checked_on="2026-03-01")
+    path = f"/api/v1/places/{place['id']}"
 
-    week = OpeningHours.model_validate(daily("11:00", "20:30"))
-    await providers.store_website_hours(session, providers.uuid.UUID(place["id"]), "https://a.example/hours", week)
-    assert (await read(client, place))["hours_source"] == "website"
+    async def review(close: str, source_date: str) -> list[str]:
+        values = {"opening_hours": {"week": daily("11:00", close)}}
+        await report(worker, place, values=values, source_date=f"{source_date}T00:00:00Z")
+        found = await read(client, place)
+        assert found["hours_in_use"]["source"] == "manual"
+        assert found["hours_disputed"] == ("hours" in found["review"])
+        return found["review"]
+
+    assert await review("23:00", "2026-02-01") == []
+    assert await review("20:00", "2026-04-01") == []
+    assert await review("23:00", "2026-04-01") == ["hours"]
+    assert len((await client.get("/api/v1/places?needs_review=true")).json()["results"]) == 1
+
+    # Saving something else is no check of the hours, although the form sends them along.
+    same = {"notes": "x", "opening_hours": place["opening_hours"]}
+    assert (await client.patch(path, json=same)).json()["review"] == ["hours"]
+    confirmed = (await client.patch(path, json={"hours_checked_on": "2026-04-02"})).json()
+    assert (confirmed["review"], confirmed["opening_hours"]) == ([], place["opening_hours"])
+    assert (await client.get("/api/v1/places?needs_review=true")).json()["results"] == []
+
+
+async def test_new_hours_count_as_checked_today(client: httpx.AsyncClient, add_place: AddPlace):
+    today = utcnow().date()
+    recent = {(today + timedelta(days=offset)).isoformat() for offset in (-1, 0, 1)}
+    place = await add_place(opening_hours=daily("11:00", "20:00"))
+    assert place["hours_checked_on"] in recent
+    path = f"/api/v1/places/{place['id']}"
+    await client.patch(path, json={"hours_checked_on": "2026-03-01"})
+    changed = (await client.patch(path, json={"opening_hours": daily("12:00", "20:00")})).json()
+    assert changed["hours_checked_on"] in recent
+    assert (await client.patch(path, json={"opening_hours": None})).json()["hours_checked_on"] is None
+
+
+async def test_a_doubt_is_kept_until_it_is_settled(client: httpx.AsyncClient, add_place: AddPlace):
+    place = await add_place()
+    path = f"/api/v1/places/{place['id']}"
+    # An empty text is a doubt as well: on the go, one tap has to do.
+    for flag in ("Moved to the harbour?", ""):
+        found = (await client.patch(path, json={"flag": flag})).json()
+        assert (found["flag"], found["review"]) == (flag, ["flag"])
+    assert (await client.patch(path, json={"notes": "x"})).json()["review"] == ["flag"]
+    assert (await client.patch(path, json={"flag": None})).json()["review"] == []
 
 
 async def test_descriptions_and_reviews_come_with_their_author(
@@ -188,12 +219,12 @@ async def test_an_unclear_match_waits_for_a_decision(
     await report(worker, place, status="unclear", external_id="", candidates=near)
     waiting = (await client.get("/api/v1/matches/unclear")).json()
     assert [(match["name"], len(match["candidates"])) for match in waiting] == [("Café Amsel", 2)]
-    assert (await read(client, place))["needs_review"]
+    assert (await read(client, place))["review"] == ["match"]
 
     decision = f"/api/v1/places/{place['id']}/matches/osm"
     assert (await client.put(decision, json={"external_id": "node/9"})).status_code == 400
     assert (await client.put(decision, json={"external_id": "node/2"})).status_code == 204
-    assert not (await read(client, place))["needs_review"]
+    assert (await read(client, place))["review"] == []
     assert await due(worker) == [("Café Amsel", "node/2")]
     # An answer that the worker had prepared before the decision doesn't undo it.
     await report(worker, place, status="unclear", external_id="", candidates=near)

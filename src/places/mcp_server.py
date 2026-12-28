@@ -50,6 +50,10 @@ Tags may be in any language: look at list_categories_and_tags before filtering b
 Never invent coordinates. Take them from lookup_address, from a map link or from the user.
 Name the travel time's credit (attribution) when you give travel times, and say when a time is rough or borderline.
 Opening hours come with a source and a date. Mention them when they are old or disputed.
+places.review says what about an entry needs a look: "flag" (the user doubts it, see flag), "hours" (a source newer than
+the last check disagrees) or "match" (several entries in OpenStreetMap fit). Find out, for example on the place's
+website, and ask the user when in doubt. Then use save_place: correct opening_hours, or give hours_checked_on today's
+date if they were right; osm_id for the right entry; and flag null once the doubt is settled.
 """
 
 
@@ -165,8 +169,9 @@ def build_mcp() -> MCPServer:  # noqa: PLR0915 - a list of tools
         page: Annotated[WebAddress, Field(min_length=1, description="The page of the place that states the hours.")],
         opening_hours: Annotated[OpeningHours, Field(description="All seven days; an empty list means closed.")],
     ) -> PlaceRead:
-        """Save opening hours that you read on the place's own website. They keep the page as their source and are
-        used unless the user entered hours by hand. Hours that the user tells you belong into save_place instead.
+        """Save opening hours that you read on the place's own website. They keep the page as their source.
+        Where the user entered hours by hand, those stay in use, and a clear difference is reported to them. To correct
+        the user's hours, as they asked you to, or to enter what they tell you, use save_place instead.
         """  # noqa: D205
         async with _session(ctx) as (session, user_id):
             await providers.store_website_hours(session, place_id, page, opening_hours)

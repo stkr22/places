@@ -757,6 +757,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Areas
+         * @description Return the stored areas by name.
+         */
+        get: operations["list_areas_api_v1_areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/areas/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reload Areas
+         * @description Fetch the borders of all stored areas again.
+         */
+        post: operations["reload_areas_api_v1_areas_reload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -782,6 +822,26 @@ export interface components {
         ApiTokenRead: {
             /** Token */
             token: string;
+        };
+        /**
+         * AreaListing
+         * @description A stored area.
+         */
+        AreaListing: {
+            /**
+             * Id
+             * @description Its entry in OpenStreetMap; the search takes it as area.
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
         };
         /**
          * AreaRead
@@ -1591,6 +1651,16 @@ export interface components {
             phone: string;
             opening_hours?: components["schemas"]["OpeningHours-Input"] | null;
             /**
+             * Hours Checked On
+             * @description When the opening_hours were last known to be right. Set by itself when they change; give today's date to confirm them.
+             */
+            hours_checked_on?: string | null;
+            /**
+             * Flag
+             * @description What may be wrong about this entry; an empty text gives no reason. Null once it is settled.
+             */
+            flag?: string | null;
+            /**
              * Opening Hours Note
              * @default
              */
@@ -1726,10 +1796,15 @@ export interface components {
              */
             closed_permanently: boolean;
             /**
-             * Needs Review
-             * @description Whether a person has to say which entry of an outside source it is.
+             * Flag
+             * @description What a person doubts about the entry; null if nothing.
              */
-            needs_review: boolean;
+            flag: string | null;
+            /**
+             * Review
+             * @description What needs a look: "flag", "hours" (a newer source disagrees) or "match" (several entries fit).
+             */
+            review: ("flag" | "hours" | "match")[];
             links: components["schemas"]["MapLinks"];
             /** Notes */
             notes: string;
@@ -1738,6 +1813,8 @@ export interface components {
             /** Phone */
             phone: string;
             opening_hours: components["schemas"]["OpeningHours-Output"] | null;
+            /** Hours Checked On */
+            hours_checked_on: string | null;
             /** Opening Hours Note */
             opening_hours_note: string;
             /** Timezone */
@@ -1874,10 +1951,15 @@ export interface components {
              */
             closed_permanently: boolean;
             /**
-             * Needs Review
-             * @description Whether a person has to say which entry of an outside source it is.
+             * Flag
+             * @description What a person doubts about the entry; null if nothing.
              */
-            needs_review: boolean;
+            flag: string | null;
+            /**
+             * Review
+             * @description What needs a look: "flag", "hours" (a newer source disagrees) or "match" (several entries fit).
+             */
+            review: ("flag" | "hours" | "match")[];
             links: components["schemas"]["MapLinks"];
             /**
              * Open At Requested Time
@@ -1976,10 +2058,15 @@ export interface components {
              */
             closed_permanently: boolean;
             /**
-             * Needs Review
-             * @description Whether a person has to say which entry of an outside source it is.
+             * Flag
+             * @description What a person doubts about the entry; null if nothing.
              */
-            needs_review: boolean;
+            flag: string | null;
+            /**
+             * Review
+             * @description What needs a look: "flag", "hours" (a newer source disagrees) or "match" (several entries fit).
+             */
+            review: ("flag" | "hours" | "match")[];
             links: components["schemas"]["MapLinks"];
         };
         /**
@@ -2028,6 +2115,16 @@ export interface components {
              */
             phone: string;
             opening_hours?: components["schemas"]["OpeningHours-Input"] | null;
+            /**
+             * Hours Checked On
+             * @description When the opening_hours were last known to be right. Set by itself when they change; give today's date to confirm them.
+             */
+            hours_checked_on?: string | null;
+            /**
+             * Flag
+             * @description What may be wrong about this entry; an empty text gives no reason. Null once it is settled.
+             */
+            flag?: string | null;
             /**
              * Opening Hours Note
              * @default
@@ -2660,6 +2757,8 @@ export interface operations {
                 liked?: boolean | null;
                 /** @description false gives the places to explore: those without a visit. */
                 visited?: boolean | null;
+                /** @description Whether something about the entry is open: a doubt, other hours elsewhere, a match. */
+                needs_review?: boolean | null;
                 last_visit_before?: string | null;
                 last_visit_after?: string | null;
                 /** @description Only places that are open now, or at open_at if given. */
@@ -3823,6 +3922,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_areas_api_v1_areas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AreaListing"][];
+                };
+            };
+        };
+    };
+    reload_areas_api_v1_areas_reload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AreaListing"][];
                 };
             };
         };

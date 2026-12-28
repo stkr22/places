@@ -4,7 +4,7 @@ import re
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
@@ -34,6 +34,9 @@ def _known_timezone(value: str) -> str:
     return value
 
 
+# "flag": a person doubts the entry. "hours": a source with a newer date has clearly different hours.
+# "match": it is unclear which entry of an outside source is the place.
+ReviewReason = Literal["flag", "hours", "match"]
 Timezone = Annotated[str, AfterValidator(_known_timezone)]
 
 
@@ -76,6 +79,15 @@ class PlaceFields(Schema):
     website: WebAddress = ""
     phone: Annotated[str, Field(max_length=50, pattern=r"^[0-9+()/.\-\s]*$")] = ""
     opening_hours: OpeningHours | None = None
+    hours_checked_on: date | None = Field(
+        default=None,
+        description="When the opening_hours were last known to be right. Set by itself when they change; "
+        "give today's date to confirm them.",
+    )
+    flag: ShortText | None = Field(
+        default=None,
+        description="What may be wrong about this entry; an empty text gives no reason. Null once it is settled.",
+    )
     opening_hours_note: ShortText = ""
     # Empty means the default of this server.
     timezone: Timezone = ""
@@ -129,7 +141,10 @@ class PlaceSummary(BaseModel):
     hours_disputed: bool
     provider_tags: list[str] = Field(description="Tags from outside sources, such as the cuisine.")
     closed_permanently: bool = Field(description="Whether an outside source reports the place closed for good.")
-    needs_review: bool = Field(description="Whether a person has to say which entry of an outside source it is.")
+    flag: str | None = Field(description="What a person doubts about the entry; null if nothing.")
+    review: list[ReviewReason] = Field(
+        description='What needs a look: "flag", "hours" (a newer source disagrees) or "match" (several entries fit).'
+    )
     links: MapLinks
 
 
@@ -160,6 +175,7 @@ class PlaceRead(PlaceSummary):
     website: str
     phone: str
     opening_hours: OpeningHours | None
+    hours_checked_on: date | None
     opening_hours_note: str
     timezone: str
     reservation_url: str

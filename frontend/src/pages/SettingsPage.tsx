@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Copy, Download, KeyRound, LogOut, MonitorSmartphone, Pencil, Plus, Trash2, Upload, Waypoints } from 'lucide-react';
+import { Copy, Download, KeyRound, LogOut, MonitorSmartphone, Pencil, Plus, RefreshCw, Trash2, Upload, Waypoints } from 'lucide-react';
 
 import { logoutUrl } from '../api/client';
 import { useMe } from '../api/hooks/useProfile';
-import { createToken, deleteCategory, revokeSession, saveCategory } from '../api/mutations';
-import { authSessionsQuery, categoriesQuery, unclearMatchesQuery } from '../api/queries';
+import { createToken, deleteCategory, reloadAreas, revokeSession, saveCategory } from '../api/mutations';
+import { areasQuery, authSessionsQuery, categoriesQuery, reviewQuery } from '../api/queries';
 import type { AuthSessionRead, CategoryRead } from '../api/types';
 import { useToast } from '../components/Toast';
 import { DeleteButton, Dialog } from '../components/ui/Dialog';
@@ -31,6 +31,7 @@ export function SettingsPage() {
           Sign out
         </a>
       </div>
+      <Upkeep />
       <Categories />
       <Access />
       <section>
@@ -52,6 +53,37 @@ export function SettingsPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+function Upkeep() {
+  const { notify } = useToast();
+  const { data: review } = useQuery(reviewQuery);
+  const { data: areas = [] } = useQuery(areasQuery);
+  const open = review?.results.length ?? 0;
+  const reload = useMutation({ mutationFn: reloadAreas, onSuccess: () => notify('Borders reloaded') });
+  const oldest = areas.map((area) => area.fetched_at).sort()[0];
+  return (
+    <section>
+      <h2 className="section-title">Upkeep</h2>
+      <p className="mb-3 mt-1 text-muted">Places you flagged, opening hours that differ elsewhere, and entries that OpenStreetMap has several of.</p>
+      <Link to="/review" className="btn-secondary">
+        <Waypoints className="h-5 w-5" />
+        {open > 0 ? `${plural(open, 'place needs', 'places need')} a look` : 'Nothing needs a look'}
+      </Link>
+      {oldest && (
+        <div className="mt-6">
+          <h3 className="font-medium">Borders</h3>
+          <p className="mb-3 text-muted">
+            {areas.map(({ full_name: name }) => name.split(',')[0]).join(', ')}. Loaded from OpenStreetMap, the oldest: {day(oldest)}. They hardly ever change.
+          </p>
+          <button type="button" className="btn-secondary" disabled={reload.isPending} onClick={() => reload.mutate()}>
+            <RefreshCw className={`h-5 w-5 ${reload.isPending ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+            {reload.isPending ? 'Reloading' : 'Reload borders'}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -159,7 +191,6 @@ function CategoryDialog({ category, onClose }: { category?: CategoryRead; onClos
 
 function Access() {
   const { data: sessions = [] } = useQuery(authSessionsQuery);
-  const { data: unclear = [] } = useQuery(unclearMatchesQuery);
   const { notify } = useToast();
   const [name, setName] = useState('');
   const [token, setToken] = useState<string>();
@@ -237,10 +268,6 @@ function Access() {
           </ul>
         )}
         <div className="flex flex-wrap gap-2">
-          <Link to="/matches" className="btn-secondary">
-            <Waypoints className="h-5 w-5" />
-            {unclear.length > 0 ? `Confirm ${plural(unclear.length, 'place')}` : 'Nothing to confirm'}
-          </Link>
           <button type="button" className="btn-secondary" disabled={create.isPending} onClick={() => create.mutate('worker')}>
             <KeyRound className="h-5 w-5" />
             Create worker token

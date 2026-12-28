@@ -1,5 +1,7 @@
 """Schemas for the address lookup."""
 
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -8,6 +10,13 @@ class AreaRead(BaseModel):
 
     id: str = Field(description="Its entry in OpenStreetMap; the search takes it as area.")
     name: str
+
+
+class AreaListing(AreaRead):
+    """A stored area."""
+
+    full_name: str
+    fetched_at: datetime
 
 
 class Candidate(BaseModel):

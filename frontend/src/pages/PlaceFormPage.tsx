@@ -232,10 +232,20 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
           <div className="flex flex-col gap-5 pt-3">
             <p className="text-muted">Only needed if the app picks the wrong entry. In the map app, choose “Share” and copy the link.</p>
             <Field label="Google Maps">
-              {(props) => <input {...props} type="url" inputMode="url" value={fields.google_maps_url} placeholder="https://maps.app.goo.gl/…" className="field" onChange={(event) => set({ google_maps_url: event.target.value })} />}
+              {(props) => (
+                <>
+                  <input {...props} type="url" inputMode="url" value={fields.google_maps_url} placeholder="https://maps.app.goo.gl/…" className="field" onChange={(event) => set({ google_maps_url: event.target.value })} />
+                  {place && !place.google_maps_url && !fields.google_maps_url && <WithoutLink href={place.links.google} does="searches for the name and address" />}
+                </>
+              )}
             </Field>
             <Field label="Apple Maps">
-              {(props) => <input {...props} type="url" inputMode="url" value={fields.apple_maps_url} placeholder="https://maps.apple.com/…" className="field" onChange={(event) => set({ apple_maps_url: event.target.value })} />}
+              {(props) => (
+                <>
+                  <input {...props} type="url" inputMode="url" value={fields.apple_maps_url} placeholder="https://maps.apple.com/…" className="field" onChange={(event) => set({ apple_maps_url: event.target.value })} />
+                  {place && !place.apple_maps_url && !fields.apple_maps_url && <WithoutLink href={place.links.apple} does="shows a pin with the name" />}
+                </>
+              )}
             </Field>
             <Field label="OpenStreetMap">
               {(props) => <input {...props} value={osm} placeholder="https://www.openstreetmap.org/node/…" className="field" onChange={(event) => setOsm(event.target.value)} />}
@@ -266,6 +276,18 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
         </button>
       </div>
     </form>
+  );
+}
+
+/** An empty field is no missing link: the buttons work all the same, which this lets people check. */
+function WithoutLink({ href, does }: { href: string; does: string }) {
+  return (
+    <span className="mt-1.5 block text-[0.95rem] text-muted">
+      Without a link, the app {does}.{' '}
+      <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+        Try it
+      </a>
+    </span>
   );
 }
 

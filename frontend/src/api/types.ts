@@ -27,6 +27,7 @@ export type DishRead = Schemas['DishRead'];
 export type PhotoRead = Schemas['PhotoRead'];
 export type CollectionSummary = Schemas['CollectionSummary'];
 export type CollectionRead = Schemas['CollectionRead'];
+export type AreaListing = Schemas['AreaListing'];
 export type AreaRead = Schemas['AreaRead'];
 export type Candidate = Schemas['Candidate'];
 export type ImportPreview = Schemas['ImportPreview'];

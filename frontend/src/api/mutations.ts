@@ -3,7 +3,7 @@
 
 import { queryClient } from './queryClient';
 import { api, jsonBody } from './client';
-import type { ImportItem, ImportResult, PhotoRead, PlaceInput, PlaceRead, VisitInput, VisitLogged, VisitRead } from './types';
+import type { AreaListing, ImportItem, ImportResult, PhotoRead, PlaceInput, PlaceRead, VisitInput, VisitLogged, VisitRead } from './types';
 
 export async function refreshPlaces(): Promise<void> {
   // Not awaited: with "nearby" on, the map's search can take 20 seconds, and nothing that follows a save shows it.
@@ -79,6 +79,12 @@ export const setInCollection = (id: string, placeId: string, member: boolean) =>
 
 export const importPlaces = (items: ImportItem[], collection: string) =>
   write<ImportResult>('POST', '/api/v1/import', { items, collection });
+
+export async function reloadAreas(): Promise<void> {
+  queryClient.setQueryData(['areas'], await api<AreaListing[]>('/api/v1/areas/reload', { method: 'POST' }));
+  // New borders may hold other places.
+  void queryClient.invalidateQueries({ queryKey: ['places', 'search'] });
+}
 
 export async function createToken(name: string, kind: 'api' | 'worker' = 'api'): Promise<string> {
   const { token } = await api<{ token: string }>('/auth/api-token', { method: 'POST', ...jsonBody({ name, kind }) });

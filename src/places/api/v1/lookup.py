@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from places.auth import CurrentUser, SessionDep
 from places.schemas.common import Latitude, Longitude
 from places.schemas.lookup import AreaRead, Candidate
-from places.services.borders import get_border_lookup
+from places.services.borders import area_around
 from places.services.catalog import load_catalog
 from places.services.geocode import GeocoderUnavailableError, get_geocoder
 from places.services.search import lookup_bias
@@ -37,10 +37,11 @@ async def lookup_area(
     lat: Annotated[Latitude, Query()],
     lon: Annotated[Longitude, Query()],
     _user: CurrentUser,
+    session: SessionDep,
 ) -> AreaRead | None:
     """Return the city or region with this name around the point, or null if it has no borders."""
     try:
-        area = await get_border_lookup().around(name, lat, lon)
+        area = await area_around(session, name, lat, lon)
     except GeocoderUnavailableError as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
     return AreaRead(id=area.id, name=area.name) if area else None

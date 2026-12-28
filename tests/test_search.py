@@ -263,8 +263,10 @@ async def test_an_area_by_name_says_which_one_was_meant(client: httpx.AsyncClien
     unknown = await client.get("/api/v1/places", params={"area": "Nirgendwo"})
     assert unknown.status_code >= 400
     assert "Nirgendwo" in unknown.text
+    # The borders are stored, so only a new name needs the server.
     borders.down = True
-    unavailable = await client.get("/api/v1/places", params={"area": "musterstadt"})
+    assert await names(client, area="Musterstadt") == await names(client, area="relation/1") != []
+    unavailable = await client.get("/api/v1/places", params={"area": "Neustadt"})
     assert unavailable.status_code >= 400
     assert "radius_m" in unavailable.text
 
@@ -275,5 +277,23 @@ async def test_lookup_of_an_area(client: httpx.AsyncClient, borders: FakeBorders
     assert found.json() == {"id": "relation/1", "name": "Musterstadt"}
     # Another town of that name elsewhere is not the one that was chosen.
     assert (await client.get("/api/v1/lookup/area", params={**params, "lat": 48})).json() is None
+    borders.asked.clear()
     borders.down = True
-    assert (await client.get("/api/v1/lookup/area", params=params)).status_code == 503
+    assert (await client.get("/api/v1/lookup/area", params=params)).json()["id"] == "relation/1"
+    # That this name has no borders there is remembered as well.
+    assert (await client.get("/api/v1/lookup/area", params={**params, "lat": 48})).json() is None
+    assert borders.asked == []
+    assert (await client.get("/api/v1/lookup/area", params={**params, "name": "Neustadt"})).status_code == 503
+
+
+async def test_borders_are_reloaded_on_request(client: httpx.AsyncClient, borders: FakeBorders) -> None:
+    assert (await client.post("/api/v1/areas/reload")).json() == []
+    assert borders.asked == []
+    await names(client, area="Musterstadt")
+    (before,) = (await client.get("/api/v1/areas")).json()
+    assert before["full_name"] == "Musterstadt, Deutschland"
+    (after,) = (await client.post("/api/v1/areas/reload")).json()
+    assert after["fetched_at"] > before["fetched_at"]
+    borders.down = True
+    assert (await client.post("/api/v1/areas/reload")).status_code == 503
+    assert (await client.get("/api/v1/areas")).json() == [after]

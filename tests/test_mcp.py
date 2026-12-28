@@ -224,3 +224,13 @@ async def test_hours_read_on_a_website_keep_their_source(agent: Agent, add_place
     assert found["hours_as_of"]
     assert "Marked" in await agent.call("refresh_place", place_id=place["id"])
     assert "not found" in await agent.fail("refresh_place", place_id="00000000-0000-0000-0000-000000000000")
+
+
+async def test_an_agent_finds_and_settles_what_needs_a_look(agent: Agent, add_place: AddPlace):
+    await add_place("Fine")
+    place = await add_place("Doubtful")
+    await agent.call("save_place", place_id=place["id"], place={"flag": "Closed on Mondays now"})
+    (found,) = (await agent.call("find_places", filters={"needs_review": True}))["places"]
+    assert (found["name"], found["review"], found["flag"]) == ("Doubtful", ["flag"], "Closed on Mondays now")
+    await agent.call("save_place", place_id=place["id"], place={"flag": None})
+    assert (await agent.call("find_places", filters={"needs_review": True}))["places"] == []

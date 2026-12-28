@@ -1,5 +1,6 @@
 """Table models. Importing this package registers all tables on SQLModel.metadata."""
 
+from places.models.area import Area
 from places.models.auth_session import AuthKind, AuthSession
 from places.models.category import Category
 from places.models.collection import Collection, CollectionEntry
@@ -10,6 +11,7 @@ from places.models.user import User
 from places.models.visit import Dish, Rating, Visit
 
 __all__ = [
+    "Area",
     "AuthKind",
     "AuthSession",
     "Category",

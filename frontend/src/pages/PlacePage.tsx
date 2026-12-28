@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import {
-  AlertTriangle, ArrowLeft, CalendarPlus, ChevronDown, CircleHelp, Clock, ExternalLink, Globe, Layers, MessageSquareText, Navigation, Pencil, Phone, Plus, Share2,
+  AlertTriangle, ArrowLeft, CalendarPlus, ChevronDown, CircleHelp, Clock, ExternalLink, Flag, Globe, Layers, MessageSquareText, Navigation, Pencil, Phone, Plus, Share2,
   ThumbsDown, ThumbsUp, Ticket, X,
 } from 'lucide-react';
 
@@ -10,34 +10,33 @@ import { requestRefresh, setInCollection } from '../api/mutations';
 import { placeQuery } from '../api/queries';
 import type { HoursVersion, PlaceRead, VisitRead } from '../api/types';
 import { CollectionDialog } from '../components/CollectionDialog';
-import { Dialog } from '../components/ui/Dialog';
-import { MatchChoice } from '../components/MatchChoice';
+import { Origin, Week } from '../components/HoursWeek';
 import { useGoBack } from '../components/PanelHeader';
 import { FailedUploads, Lightbox, PhotoButtons, PhotoStrip, useUpload } from '../components/Photos';
 import type { FailedUpload } from '../components/Photos';
+import { ReviewDialog } from '../components/ReviewDialog';
 import { SharePlaceDialog } from '../components/ShareDialog';
 import { useToast } from '../components/Toast';
 import { CategoryPlate, RatingPlate } from '../components/ui/Plate';
 import { PriceLevel } from '../components/ui/Price';
 import { Stars } from '../components/ui/Stars';
-import { formatDay, plural, toIsoDay } from '../lib/format';
-import { formatRanges, hasHours, WEEKDAY_LABELS, weekdayIn, WEEKDAYS } from '../lib/hours';
+import { formatDay, plural } from '../lib/format';
+import { formatRanges, hasHours, weekdayIn } from '../lib/hours';
 import { imageUrl } from '../lib/images';
 import { formatMoney } from '../lib/money';
-import { sourceName } from '../lib/sources';
 
 export function PlacePage() {
   const { id = '' } = useParams();
   const { data: place } = useSuspenseQuery(placeQuery(id));
-  const { search } = useLocation();
+  const { search, state } = useLocation();
   const goBack = useGoBack('/');
   const [photoId, setPhotoId] = useState<string>();
-  const [dialog, setDialog] = useState<'share' | 'collections' | 'matches'>();
+  const [dialog, setDialog] = useState<'share' | 'collections' | 'review' | undefined>((state as { review?: boolean } | null)?.review && place.review.length > 0 ? 'review' : undefined);
   const upload = useUpload(place.id);
   const [failed, setFailed] = useState<FailedUpload[]>([]);
   const sendPhotos = (files: File[], keep: FailedUpload[]) => upload.mutate(files, { onSuccess: (missing) => setFailed([...keep, ...missing]) });
   const tags = [...place.tags, ...place.provider_tags];
-  const unclear = place.matches.filter(({ status }) => status === 'unclear');
+  const needsReview = place.review.length > 0;
   const cover = place.photos.find((photo) => photo.is_cover);
 
   return (
@@ -53,11 +52,15 @@ export function PlacePage() {
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="flex gap-2">
-            {unclear.length > 0 && (
-              <button type="button" aria-label="Needs a look" title="Needs a look" className="btn-float text-warn" onClick={() => setDialog('matches')}>
-                <CircleHelp className="h-5 w-5" />
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label={needsReview ? 'Needs a look' : 'Something wrong?'}
+              title={needsReview ? 'Needs a look' : 'Something wrong?'}
+              className={`btn-float ${needsReview ? 'text-warn' : ''}`}
+              onClick={() => setDialog('review')}
+            >
+              {needsReview ? <CircleHelp className="h-5 w-5" /> : <Flag className="h-5 w-5" />}
+            </button>
             <Link to={{ pathname: `/places/${place.id}/edit`, search }} aria-label="Edit place" className="btn-float">
               <Pencil className="h-5 w-5" />
             </Link>
@@ -170,13 +173,7 @@ export function PlacePage() {
 
       {photoId && <Lightbox photos={place.photos} startId={photoId} onClose={() => setPhotoId(undefined)} />}
       {dialog === 'share' && <SharePlaceDialog place={place} onClose={() => setDialog(undefined)} />}
-      {/* Upkeep, so it waits behind the button instead of standing between the hours and the map links. */}
-      {dialog === 'matches' && unclear[0] && (
-        <Dialog title={`Which one is it on ${sourceName(unclear[0].provider)}?`} onClose={() => setDialog(undefined)}>
-          <p className="mb-3 text-muted">Opening hours and contact details can then come from there.</p>
-          <MatchChoice placeId={place.id} provider={unclear[0].provider} candidates={unclear[0].candidates} />
-        </Dialog>
-      )}
+      {dialog === 'review' && <ReviewDialog place={place} onClose={() => setDialog(undefined)} />}
       {dialog === 'collections' && <CollectionDialog place={place} onClose={() => setDialog(undefined)} />}
     </article>
   );
@@ -334,19 +331,6 @@ function Hours({ place }: { place: PlaceRead }) {
   );
 }
 
-function Week({ week, today }: { week: NonNullable<HoursVersion['week']>; today: string }) {
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
-      {WEEKDAYS.map((day) => (
-        <div key={day} className={`contents ${day === today ? 'font-semibold' : ''}`}>
-          <dt>{WEEKDAY_LABELS[day]}</dt>
-          <dd className="tabular-nums">{formatRanges(week[day]) || 'Closed'}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 function OtherHours({ version, today }: { version: HoursVersion; today: string }) {
   return (
     <section className="mt-3">
@@ -358,31 +342,15 @@ function OtherHours({ version, today }: { version: HoursVersion; today: string }
   );
 }
 
-function Origin({ version }: { version: HoursVersion }) {
-  const name = sourceName(version.source);
-  return (
-    <>
-      According to{' '}
-      {version.source_url ? (
-        <a href={version.source_url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-          {name}
-        </a>
-      ) : (
-        name
-      )}
-      {version.as_of && `, ${formatDay(toIsoDay(new Date(version.as_of))).replace(/^[TY]/, (letter) => letter.toLowerCase())}`}
-    </>
-  );
-}
-
-/** Where the hours come from. Hours entered by hand need no explanation. */
+/** Where the hours come from and how old they are. */
 function HoursOrigin({ place }: { place: PlaceRead }) {
   const { notify } = useToast();
   const refresh = useMutation({
     mutationFn: () => requestRefresh(place.id),
     onSuccess: () => notify('Marked. New hours arrive within some minutes.'),
   });
-  if (!place.hours_in_use || place.hours_in_use.source === 'manual') return null;
+  // Typed by hand at an unknown time: nothing to tell.
+  if (!place.hours_in_use || (place.hours_in_use.source === 'manual' && !place.hours_in_use.as_of)) return null;
   return (
     <p className="mt-1 flex flex-wrap items-center gap-x-4 text-[0.95rem] text-muted">
       <span>

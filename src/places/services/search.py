@@ -9,9 +9,10 @@ from zoneinfo import ZoneInfo
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from places.config import get_settings
+from places.models import Area
 from places.models.base import utcnow
 from places.schemas.search import OriginUsed, PlaceResult, SearchParams, SearchResponse, SortBy
-from places.services.borders import Area, get_border_lookup
+from places.services.borders import find_area, shape_of
 from places.services.catalog import Catalog, PlaceEntry, load_catalog
 from places.services.errors import InvalidRequestError
 from places.services.geo import distance_m
@@ -40,7 +41,7 @@ async def search_places(
     notes = _unknown_tags(catalog, params)
     moment = _moment(params)
     collection_order = _collection_order(catalog, params)
-    area = await _area(params)
+    area = await _area(session, params)
     if area and area.id != params.area:
         # Names are ambiguous, so say which one was meant.
         notes.append(f"Places within the borders of {area.full_name}.")
@@ -126,6 +127,7 @@ def _filter(
     area: Area | None,
 ) -> list[PlaceEntry]:
     categories = _category_ids(catalog, params)
+    shape = shape_of(area) if area else None
     tags = {fold(tag) for tag in params.tags}
     checks: list[tuple[bool, Callable[[PlaceEntry], bool]]] = [
         (collection_order is not None, lambda e: e.place.id in (collection_order or {})),
@@ -133,8 +135,9 @@ def _filter(
         (bool(tags), lambda e: tags <= {fold(tag) for tag in e.all_tags}),
         (params.min_rating is not None, lambda e: (e.rating_average or 0) >= (params.min_rating or 0)),
         (bool(params.price), lambda e: e.place.price_level in params.price),
-        (area is not None, lambda e: area is not None and area.contains(e.place.lat, e.place.lon)),
+        (shape is not None, lambda e: shape is not None and shape.contains(e.place.lat, e.place.lon)),
         (params.liked is not None, lambda e: e.liked == params.liked),
+        (params.needs_review is not None, lambda e: bool(e.review) == params.needs_review),
         (params.visited is not None, lambda e: bool(e.visits) == params.visited),
         (
             params.last_visit_before is not None,
@@ -154,11 +157,11 @@ def _filter(
     return [entry for entry in catalog.places.values() if all(check(entry) for check in active)]
 
 
-async def _area(params: SearchParams) -> Area | None:
+async def _area(session: AsyncSession, params: SearchParams) -> Area | None:
     if not params.area:
         return None
     try:
-        area = await get_border_lookup().find(params.area)
+        area = await find_area(session, params.area)
     except GeocoderUnavailableError as error:
         raise InvalidRequestError(f"{error}. Give an origin with radius_m instead.") from error
     if area is None:

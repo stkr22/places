@@ -6,7 +6,7 @@ session cookie, so the whole auth dependency chain is exercised.
 """
 
 import os
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -32,11 +32,11 @@ from places.auth.store import issue_api_token, issue_browser_session
 from places.config import get_settings
 from places.db import get_db
 from places.main import app
-from places.models import Category, User
+from places.models import Area, Category, User
+from places.models.base import utcnow
 from places.schemas.lookup import Candidate
 from places.services import borders as border_service
 from places.services import geocode
-from places.services.borders import Area
 from places.services.geocode import GeocoderUnavailableError
 
 type AddPlace = Callable[..., Awaitable[dict[str, Any]]]
@@ -162,28 +162,32 @@ def photo_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 class FakeBorders:
     """Knows one square town."""
 
-    town = Area(
-        "relation/1",
-        "Musterstadt",
-        "Musterstadt, Deutschland",
-        [[(13.3, 52.5), (13.41, 52.5), (13.41, 52.6), (13.3, 52.6), (13.3, 52.5)]],
-    )
-    down = False
+    def __init__(self) -> None:
+        self.misses: set[tuple[str, float, float]] = set()
+        self.asked: list[str] = []
+        self.down = False
 
-    async def around(self, name: str, lat: float, lon: float) -> Area | None:
+    async def search(self, name: str, near: tuple[float, float] | None = None) -> list[Area]:
+        return self._answer(name, known=name.casefold() == "musterstadt")
+
+    async def by_ids(self, ids: Iterable[str]) -> list[Area]:
+        ids = list(ids)
+        return self._answer(*ids, known="relation/1" in ids)
+
+    def _answer(self, *asked: str, known: bool) -> list[Area]:
+        self.asked += asked
         if self.down:
             raise GeocoderUnavailableError("The lookup of borders doesn't answer right now")
-        return self.town if name == self.town.name and self.town.contains(lat, lon) else None
-
-    async def find(self, area: str) -> Area | None:
-        return await self.around(self.town.name if area in {"relation/1", "musterstadt"} else area, 52.55, 13.35)
+        rings = [[(13.3, 52.5), (13.41, 52.5), (13.41, 52.6), (13.3, 52.6), (13.3, 52.5)]]
+        names = {"name": "Musterstadt", "full_name": "Musterstadt, Deutschland"}
+        return [Area(id="relation/1", rings=rings, fetched_at=utcnow(), **names)] if known else []
 
 
 @pytest.fixture(autouse=True)
 def borders(monkeypatch: pytest.MonkeyPatch) -> FakeBorders:
     """No test asks the real lookup of borders."""
     fake = FakeBorders()
-    monkeypatch.setattr(border_service, "_lookup", fake)
+    monkeypatch.setattr(border_service, "_client", fake)
     return fake
 
 

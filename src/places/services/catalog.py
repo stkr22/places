@@ -8,7 +8,7 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time
 from functools import cached_property
 from statistics import fmean
 from typing import Any
@@ -34,7 +34,7 @@ from places.models import (
 )
 from places.models.base import utcnow
 from places.schemas.category import CategoryRef
-from places.schemas.place import CollectionRef, PhotoRead, PlaceRead, PlaceSummary
+from places.schemas.place import CollectionRef, PhotoRead, PlaceRead, PlaceSummary, ReviewReason
 from places.schemas.provider import Description, HoursInUse, HoursVersion, MatchCandidate, MatchRead, UnclearMatch
 from places.schemas.visit import DishRead, RatingRead, VisitRead
 from places.services.errors import NotFoundError
@@ -48,9 +48,8 @@ MANUAL = "manual"
 _NEIGHBOUR_M = 25_000
 _NEIGHBOUR_DEGREES = 0.25
 _SUGGESTIONS = 3
-# Whom to believe first, after a person. Hours read on the place's own website beat everyone else's; Apple's are
-# newer and more often right than those in OSM, but nothing refreshes them.
-_PROVIDER_ORDER = ("website", "apple", "osm")
+# Whom to believe first, after a person. Hours read on the place's own website beat everyone else's.
+_PROVIDER_ORDER = ("website", "osm")
 
 
 @dataclass
@@ -129,17 +128,37 @@ class PlaceEntry:
             for value in sorted(self.provided("opening_hours"), key=lambda value: not value.value["week"])
         ]
         if self.place.opening_hours is not None:
+            checked = self.place.hours_checked_on
             own = HoursVersion.model_validate(
-                {"source": MANUAL, "week": self.place.opening_hours, "text": "", "source_url": "", "as_of": None}
+                {
+                    "source": MANUAL,
+                    "week": self.place.opening_hours,
+                    "text": "",
+                    "source_url": "",
+                    # Noon is the same day nearly everywhere.
+                    "as_of": datetime.combine(checked, time(12), UTC) if checked else None,
+                }
             )
             versions.insert(0, own)
         if not versions:
             return None
         used, *others = versions
-        weeks = [version.week.model_dump() for version in versions if version.week]
-        # A person who typed the hours has settled the question.
-        disputed = used.source != MANUAL and any(clearly_differ(weeks[0], week) for week in weeks[1:])
+        # What a person checked has settled the question, until a source has something newer to say.
+        rivals = others if used.source != MANUAL else [other for other in others if _is_newer(other, used)]
+        disputed = used.week is not None and any(
+            clearly_differ(used.week.model_dump(), other.week.model_dump()) for other in rivals if other.week
+        )
         return HoursInUse(**used.model_dump(), disputed=disputed, others=others)
+
+    @property
+    def review(self) -> list[ReviewReason]:
+        """What about this entry needs a person's look."""
+        reasons: dict[ReviewReason, bool] = {
+            "flag": self.place.flag is not None,
+            "hours": bool(self.hours_in_use and self.hours_in_use.disputed),
+            "match": any(match.status == MatchStatus.UNCLEAR for match in self.matches),
+        }
+        return [reason for reason, applies in reasons.items() if applies]
 
     @property
     def rating_average(self) -> float | None:
@@ -275,6 +294,7 @@ class Catalog:
                     "website",
                     "phone",
                     "opening_hours",
+                    "hours_checked_on",
                     "opening_hours_note",
                     "timezone",
                     "reservation_url",
@@ -343,9 +363,14 @@ class Catalog:
             "hours_disputed": bool(hours and hours.disputed),
             "provider_tags": entry.provider_tags,
             "closed_permanently": bool(entry.provided("closed_permanently")),
-            "needs_review": any(match.status == MatchStatus.UNCLEAR for match in entry.matches),
+            "flag": place.flag,
+            "review": entry.review,
             "links": map_links(place),
         }
+
+
+def _is_newer(other: HoursVersion, own: HoursVersion) -> bool:
+    return bool(own.as_of and other.as_of and other.as_of.date() > own.as_of.date())
 
 
 async def _all[T: SQLModel](session: AsyncSession, model: type[T]) -> Sequence[T]:

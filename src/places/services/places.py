@@ -1,7 +1,9 @@
 """Adding, changing and deleting places."""
 
 import uuid
+from datetime import date
 from difflib import SequenceMatcher
+from zoneinfo import ZoneInfo
 
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -42,6 +44,8 @@ async def store_place(session: AsyncSession, data: PlaceCreate) -> Place:
     await _require_category(session, data.category_id)
     place = Place(**data.model_dump(exclude={"osm_id"}))
     place.timezone = place.timezone or get_settings().DEFAULT_TIMEZONE
+    if place.opening_hours is not None and place.hours_checked_on is None:
+        place.hours_checked_on = _today(place)
     session.add(place)
     await session.flush()
     if data.osm_id:
@@ -60,7 +64,12 @@ async def update_place(session: AsyncSession, place_id: uuid.UUID, data: PlaceUp
         changes["timezone"] = get_settings().DEFAULT_TIMEZONE
     if "osm_id" in changes:
         await _link_osm(session, place_id, changes.pop("osm_id"))
+    # The form always sends the hours, so only a change of them says that someone looked.
+    if changes.get("opening_hours", place.opening_hours) != place.opening_hours:
+        changes = {"hours_checked_on": _today(place), **changes}
     place.sqlmodel_update(changes)
+    if place.opening_hours is None:
+        place.hours_checked_on = None
     place.updated_at = utcnow()
     session.add(place)
     await session.commit()
@@ -91,6 +100,10 @@ def find_similar(catalog: Catalog, name: str, lat: float, lon: float) -> list[Si
 
 def _similar(first: str, second: str) -> bool:
     return first in second or second in first or SequenceMatcher(None, first, second).ratio() >= _SIMILAR_NAME
+
+
+def _today(place: Place) -> date:
+    return utcnow().astimezone(ZoneInfo(place.timezone)).date()
 
 
 async def _link_osm(session: AsyncSession, place_id: uuid.UUID, external_id: str) -> None:

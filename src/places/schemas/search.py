@@ -43,6 +43,9 @@ class SearchParams(BaseModel):
     )
     liked: bool | None = Field(default=None, description="Whether the current user liked it on their last rated visit.")
     visited: bool | None = Field(default=None, description="false gives the places to explore: those without a visit.")
+    needs_review: bool | None = Field(
+        default=None, description="Whether something about the entry is open: a doubt, other hours elsewhere, a match."
+    )
     last_visit_before: date | None = None
     last_visit_after: date | None = None
     open_now: bool = Field(default=False, description="Only places that are open now, or at open_at if given.")

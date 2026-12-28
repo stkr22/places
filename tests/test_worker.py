@@ -103,6 +103,14 @@ async def test_a_linked_entry_is_fetched_by_its_id_whatever_its_name():
     assert (await overpass.provider.check([gone]))[gone.id].status == "not_found"
 
 
+async def test_without_a_check_date_the_last_edit_tells_the_age():
+    overpass = Overpass({**node(7, name="Trattoria", amenity="cafe"), "timestamp": "2021-05-06T07:08:09Z"})
+    place = due_place("node/7")
+    report = (await overpass.provider.check([place]))[place.id]
+    assert report.source_date and report.source_date.date().isoformat() == "2021-05-06"
+    assert "out meta center;" in overpass.queries[0]
+
+
 async def test_a_disused_entry_means_closed():
     overpass = Overpass(node(1, name="Trattoria", disused__amenity="restaurant"))
     place = due_place()

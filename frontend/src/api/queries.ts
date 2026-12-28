@@ -5,6 +5,7 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 import { api } from './client';
 import type {
+  AreaListing,
   AreaRead,
   AuthSessionRead,
   Candidate,
@@ -76,6 +77,17 @@ export const collectionQuery = (id: string) =>
 export const unclearMatchesQuery = queryOptions({
   queryKey: ['places', 'unclear'] as const,
   queryFn: () => api<UnclearMatch[]>('/api/v1/matches/unclear'),
+});
+
+// Under 'places' for the same reason.
+export const reviewQuery = queryOptions({
+  queryKey: ['places', 'review'] as const,
+  queryFn: () => api<SearchResponse>('/api/v1/places?needs_review=true&sort=name'),
+});
+
+export const areasQuery = queryOptions({
+  queryKey: ['areas'] as const,
+  queryFn: () => api<AreaListing[]>('/api/v1/areas'),
 });
 
 export const authSessionsQuery = queryOptions({

@@ -36,6 +36,8 @@ class _Element(BaseModel):
     lon: float | None = None
     center: _Point | None = None
     tags: dict[str, str] = {}
+    # The last edit.
+    timestamp: datetime | None = None
 
     @property
     def external_id(self) -> str:
@@ -78,7 +80,7 @@ class OsmProvider:
                 parts.append(f"{linked[1]}({linked[2]});")
             else:
                 parts.append(f"nwr(around:{SEARCH_WITHIN_M},{place.lat:.6f},{place.lon:.6f})[name];")
-        query = f"[out:json][timeout:{_QUERY_SECONDS}];({''.join(parts)});out tags center;"
+        query = f"[out:json][timeout:{_QUERY_SECONDS}];({''.join(parts)});out meta center;"
         try:
             response = await self._client.post(self._url, data={"data": query}, timeout=_QUERY_SECONDS + 10)
         except httpx.HTTPError as error:
@@ -132,7 +134,8 @@ def _linked(element: _Element) -> ProviderReport:
         external_id=element.external_id,
         values=checked,
         source_url=f"https://www.openstreetmap.org/{element.external_id}",
-        source_date=_checked_on(tags),
+        # Never the day of this request: the hours would look newer with every refresh.
+        source_date=_checked_on(tags) or element.timestamp,
     )
 
 

@@ -35,3 +35,13 @@ test('import a Google export after checking it', async ({ page, tag }) => {
   await page.goto(`/?q=${tag}`);
   await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
 });
+
+test('borders can be reloaded', async ({ page }) => {
+  const area = { id: 'relation/1', name: 'Musterstadt', full_name: 'Musterstadt, Deutschland', fetched_at: '2025-03-01T12:00:00Z' };
+  await page.route('**/api/v1/areas', (route) => route.fulfill({ json: [area] }));
+  await page.route('**/api/v1/areas/reload', (route) => route.fulfill({ json: [{ ...area, fetched_at: '2025-04-02T12:00:00Z' }] }));
+  await page.goto('/settings');
+  await expect(page.getByText('Musterstadt. Loaded from OpenStreetMap, the oldest: 1 Mar 2025.')).toBeVisible();
+  await page.getByRole('button', { name: 'Reload borders' }).click();
+  await expect(page.getByText('the oldest: 2 Apr 2025.')).toBeVisible();
+});
