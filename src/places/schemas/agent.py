@@ -363,6 +363,7 @@ class LeanCandidate(Lean):
     """A possible match for an address."""
 
     name: str
+    kind: str
     address: str
     lat: float
     lon: float

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from places import metrics
 from places.config import get_settings
 from places.schemas.lookup import Candidate
+from places.services import kinds
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +30,14 @@ def user_agent() -> str:
     return f"places (+{contact})" if contact else "places"
 
 
+# Levels of OpenStreetMap's borders.
+_COUNTRY = 2
+_STATE = 4
+
+
 class _Area(BaseModel):
     name: str
+    level: float = Field(default=0, alias="adminLevel")
     default: bool = False
 
 
@@ -44,13 +51,34 @@ class _Match(BaseModel):
     zip: str | None = None
     tz: str | None = None
     areas: list[_Area] = []
+    category: str = ""
+    modes: list[str] = []
+
+    def kind(self) -> str:
+        if self.type == "ADDRESS":
+            return "Address" if self.house_number else "Street"
+        return kinds.stop_label(self.modes) if self.type == "STOP" else kinds.label(self.category)
 
     def address(self) -> str:
+        if self.type == "PLACE" and kinds.is_area(self.category):
+            return self._surroundings()
         street = " ".join(filter(None, (self.street, self.house_number)))
         if not street and self.type == "ADDRESS":
             street = self.name
         city = next((area.name for area in self.areas if area.default), "")
         return ", ".join(filter(None, (street, " ".join(filter(None, (self.zip, city))))))
+
+    def _surroundings(self) -> str:
+        """Tell cities of the same name apart. The zip code would only be that of their centre."""
+        own = [area.level for area in self.areas if area.name == self.name]
+        # The middle of a state lies in some town, and the state itself may go by its local name.
+        own = {"state": [_STATE], "country": [_COUNTRY]}.get(self.category, own)
+        city = next((area.level for area in self.areas if area.default), 0)
+        around = [area for area in self.areas if (area.level < max(own) if own else area.level <= city)]
+        around.sort(key=lambda area: -area.level)
+        # The closest one, the state and the country: some countries have six levels.
+        names = [area.name for i, area in enumerate(around) if i == 0 or area.level in {_COUNTRY, _STATE}]
+        return ", ".join(dict.fromkeys(names))
 
 
 _MATCHES = TypeAdapter(list[_Match])
@@ -94,12 +122,17 @@ class Geocoder:
             metrics.DEPENDENCY_FAILURES.labels("geocoder").inc()
             logger.warning("Address lookup failed: %s", type(error).__name__)
             raise GeocoderUnavailableError("The address lookup doesn't answer right now") from error
-        unique: dict[tuple[str, str], Candidate] = {}
+        unique: dict[tuple[str, str, str], Candidate] = {}
         for match in matches:
             candidate = Candidate(
-                name=match.name, address=match.address(), lat=match.lat, lon=match.lon, timezone=match.tz or ""
+                name=match.name,
+                kind=match.kind(),
+                address=match.address(),
+                lat=match.lat,
+                lon=match.lon,
+                timezone=match.tz or "",
             )
-            unique.setdefault((candidate.name, candidate.address), candidate)
+            unique.setdefault((candidate.name, candidate.kind, candidate.address), candidate)
         return list(unique.values())[:_MAX_CANDIDATES]
 
 

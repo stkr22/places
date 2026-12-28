@@ -10,6 +10,7 @@ import type { Filters, Reach } from '../lib/filters';
 import { GEOLOCATION_HELP, startGeolocation, useGeolocation } from '../lib/geolocation';
 import { iconFor } from '../lib/icons';
 import { Dialog } from './ui/Dialog';
+import { MatchText } from './ui/MatchText';
 import { PriceChoice } from './ui/Price';
 
 interface Props {
@@ -286,8 +287,7 @@ function PlaceLookup({ onChoose }: { onChoose: (candidate: Candidate) => void })
                   onChoose(candidate);
                 }}
               >
-                <span className="block font-medium">{candidate.name}</span>
-                <span className="block text-[0.95rem] text-muted">{candidate.address}</span>
+                <MatchText name={candidate.name} kind={candidate.kind} detail={candidate.address} />
               </button>
             </li>
           ))}

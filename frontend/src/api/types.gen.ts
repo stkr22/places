@@ -585,7 +585,7 @@ export interface paths {
         };
         /**
          * Lookup Areas
-         * @description Return cities, regions and countries with this name. Not for suggestions while typing: the server forbids that.
+         * @description Return cities, regions and countries with this name. Not for use while typing, which the server forbids.
          */
         get: operations["lookup_areas_api_v1_lookup_areas_get"];
         put?: never;
@@ -854,6 +854,11 @@ export interface components {
              */
             full_name: string;
             /**
+             * Kind
+             * @description Such as City or State; empty if unknown.
+             */
+            kind: string;
+            /**
              * Aliases
              * @description What it was looked up as, in lower case and without accents.
              */
@@ -881,6 +886,11 @@ export interface components {
              * @description With what it is part of, to tell namesakes apart.
              */
             full_name: string;
+            /**
+             * Kind
+             * @description Such as City or State; empty if unknown.
+             */
+            kind: string;
         };
         /**
          * AuthKind
@@ -941,7 +951,16 @@ export interface components {
         Candidate: {
             /** Name */
             name: string;
-            /** Address */
+            /**
+             * Kind
+             * @description What it is, such as City, Station, Street or Restaurant.
+             * @default
+             */
+            kind: string;
+            /**
+             * Address
+             * @description For a city or region: what it is part of.
+             */
             address: string;
             /** Lat */
             lat: number;

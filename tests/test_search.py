@@ -311,12 +311,13 @@ async def test_an_area_by_name_says_which_one_was_meant(client: httpx.AsyncClien
 @pytest.mark.usefixtures("stored")
 async def test_an_area_is_looked_up_and_stored_once_it_is_used(client: httpx.AsyncClient, borders: FakeBorders) -> None:
     found = await client.get("/api/v1/lookup/areas", params={"text": "Musterstadt"})
-    assert found.json() == [{"id": "relation/1", "name": "Musterstadt", "full_name": "Musterstadt, Deutschland"}]
+    names_of_it = {"name": "Musterstadt", "full_name": "Musterstadt, Deutschland"}
+    assert found.json() == [{"id": "relation/1", "kind": "City", **names_of_it}]
     assert (await client.get("/api/v1/lookup/areas", params={"text": "Nirgendwo"})).json() == []
     assert (await client.get("/api/v1/areas")).json() == []
     assert len(await names(client, area="relation/1")) == 2
     (listed,) = (await client.get("/api/v1/areas")).json()
-    assert (listed["id"], listed["aliases"]) == ("relation/1", ["musterstadt"])
+    assert (listed["id"], listed["kind"], listed["aliases"]) == ("relation/1", "City", ["musterstadt"])
     borders.down = True
     assert (await client.get("/api/v1/lookup/areas", params={"text": "Musterstadt"})).status_code == 503
 

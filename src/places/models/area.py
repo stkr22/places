@@ -17,6 +17,8 @@ class Area(SQLModel, table=True):
     id: str = Field(primary_key=True)
     name: str
     full_name: str
+    # Such as "City"; empty for areas stored before this was kept.
+    kind: str = Field(default="", sa_column_kwargs={"server_default": ""})
     # What it was looked up as, folded: the same city goes by "Kyoto" and by its local name.
     aliases: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     # Closed lines of [lon, lat]: outer borders, islands and holes alike.

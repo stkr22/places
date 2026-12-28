@@ -18,7 +18,7 @@ def square(west: float, south: float, size: float) -> list[list[float]]:
 
 
 def result(osm_id: int, geometry: dict[str, Any], category: str = "boundary") -> dict[str, Any]:
-    names = {"name": "Neustadt", "display_name": f"Neustadt {osm_id}, Deutschland"}
+    names = {"name": "Neustadt", "display_name": f"Neustadt {osm_id}, Deutschland", "addresstype": "city_district"}
     return {"osm_type": "relation", "osm_id": osm_id, "category": category, "geojson": geometry, **names}
 
 
@@ -52,6 +52,7 @@ async def test_only_areas_with_borders_count() -> None:
     server = Server(result(1, ELSEWHERE), result(2, HERE, "leisure"), result(3, HERE), result(4, point))
     found = await server.client.search("Neustadt", "de")
     assert [area.id for area in found] == ["relation/1", "relation/3"]
+    assert found[0].kind == "District"
     (request,) = server.requests
     assert (request.url.path, request.url.params["q"]) == ("/search", "Neustadt")
     assert (request.headers["user-agent"], request.headers["accept-language"]) == ("places", "de")

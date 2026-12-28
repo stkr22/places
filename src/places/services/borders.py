@@ -18,6 +18,7 @@ from places.config import get_settings
 from places.db import begin_write
 from places.models import Area
 from places.models.base import utcnow
+from places.services import kinds
 from places.services.geocode import GeocoderUnavailableError, user_agent
 from places.services.text import fold
 
@@ -68,6 +69,7 @@ class _Result(BaseModel):
     category: str
     name: str
     display_name: str
+    addresstype: str = ""
     geojson: _Polygon | _MultiPolygon | _Other
 
 
@@ -157,6 +159,7 @@ class BorderClient:
                 id=f"{result.osm_type}/{result.osm_id}",
                 name=result.name,
                 full_name=result.display_name,
+                kind=kinds.label(result.addresstype),
                 rings=result.geojson.rings(),
                 fetched_at=utcnow(),
             )
@@ -241,7 +244,7 @@ async def _store(session: AsyncSession, area: Area, alias: str = "") -> Area:
     await session.commit()
     await begin_write(session)
     stored = await session.get(Area, area.id, populate_existing=True) or area
-    stored.name, stored.full_name = area.name, area.full_name
+    stored.name, stored.full_name, stored.kind = area.name, area.full_name, area.kind
     stored.rings, stored.fetched_at = area.rings, area.fetched_at
     if alias and fold(alias) not in stored.aliases:
         stored.aliases = [*stored.aliases, fold(alias)]

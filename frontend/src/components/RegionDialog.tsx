@@ -7,6 +7,7 @@ import type { AreaRead } from '../api/types';
 import type { Filters } from '../lib/filters';
 import { fold } from '../lib/regions';
 import { Dialog } from './ui/Dialog';
+import { MatchText } from './ui/MatchText';
 
 interface Props {
   filters: Filters;
@@ -95,8 +96,7 @@ function Regions({ label, areas, current, onChoose }: { label: string; areas: Ar
               className="block min-h-12 w-full px-4 py-2 text-left hover:bg-canvas aria-pressed:bg-accent aria-pressed:text-on-accent"
               onClick={() => onChoose(area)}
             >
-              <span className="block font-medium">{area.name}</span>
-              <span className={`block text-[0.95rem] ${area.id === current ? '' : 'text-muted'}`}>{area.full_name}</span>
+              <MatchText name={area.name} kind={area.kind} detail={area.full_name} onAccent={area.id === current} />
             </button>
           </li>
         ))}
