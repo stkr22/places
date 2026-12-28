@@ -68,8 +68,9 @@ copy, without the photo files.
 | `OIDC_REDIRECT_URI` | `https://<host>/auth/callback` |
 | `SESSION_SECRET_KEY` | **secret**, `openssl rand -hex 32`. Changing it signs everyone out and invalidates all API tokens |
 | `PLACES_WORKER_TOKEN` | **secret**, at least 32 characters, the same as for the worker. Only needed with the worker |
-| `TRAVEL_TIME_URL` | `http://<service>.<namespace>.svc:<port>/mcp` of travel-time-mcp. Without it, travel times are rough guesses |
+| `TRAVEL_TIME_URL` | `http://<service>.<namespace>.svc:<port>/mcp` of travel-time-mcp. Without it, "Nearby" only offers a radius |
 | `TRAVEL_TIME_TOKEN` | **secret**, the bearer token of travel-time-mcp |
+| `TOP_SPEED_WALK_KMH`, `TOP_SPEED_BIKE_KMH`, `TOP_SPEED_CAR_KMH`, `TOP_SPEED_TRANSIT_KMH` | optional: 8, 40, 150 and 200. Only places that could be in reach at this speed, in a straight line, are sent to travel-time-mcp. Lower values send fewer places, but too low ones hide places that are in reach |
 | `GEOCODER_CONTACT` | a URL or an email address. The app looks up addresses at Transitous itself, because travel-time-mcp only takes coordinates, and the borders of cities at Nominatim. Both usage policies ask for a contact; none is sent until this is set |
 | `MAP_START_LAT`, `MAP_START_LON`, `MAP_START_ZOOM` | optional: what the map shows before there are any places, such as the home city with zoom 11. Default: all of Europe |
 
@@ -105,7 +106,7 @@ copy, without the photo files.
 | `places_http_request_seconds` | response time by method and route |
 | `places_dependency_failures_total` | failed calls by service: travel times and address lookup |
 
-If a dependency fails, the app keeps working with rough times or without lookup, so this deserves a warning rather than
+If a dependency fails, the app keeps working without travel times or without lookup, so this deserves a warning rather than
 an alarm.
 
 ## The worker
@@ -132,7 +133,7 @@ the app keeps the values it has.
 - [ ] Signing in works, and is refused for a Zitadel user without access.
 - [ ] `https://<host>/metrics` is not reachable from outside.
 - [ ] `/mcp` answers 401 without a token, and works with one created under Settings.
-- [ ] "Nearby" by public transport shows times without the `~` that marks rough ones.
+- [ ] "Nearby" by public transport shows travel times.
 - [ ] On a phone, "Show my position" works and the map moves smoothly.
 - [ ] Some minutes after the worker starts, places show opening hours from OpenStreetMap.
 - [ ] A backup restored into an empty volume shows all places, visits and photos.

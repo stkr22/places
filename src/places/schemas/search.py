@@ -2,7 +2,7 @@
 
 from datetime import date
 from enum import StrEnum
-from typing import Annotated, Literal, Self
+from typing import Annotated, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
@@ -114,9 +114,7 @@ class TravelInfo(BaseModel):
     """Travel time to a place."""
 
     minutes: int
-    basis: Literal["fresh", "nearby_search", "straight_line"]
-    rough: bool = Field(description="Only estimated from the distance.")
-    borderline: bool = Field(description="Slightly over the limit, but within the error of the estimate.")
+    borderline: bool = Field(description="Slightly over the limit, but within the error of a reused search.")
 
 
 class PlaceResult(PlaceSummary):
@@ -129,6 +127,7 @@ class PlaceResult(PlaceSummary):
     travel: TravelInfo | None = None
     within_radius: bool | None = None
     within_minutes: bool | None = None
+    time_unknown: bool = Field(default=False, description="Could be within max_minutes, but no route was calculated.")
 
 
 class OriginUsed(BaseModel):
@@ -148,7 +147,8 @@ class SearchResponse(BaseModel):
     origin: OriginUsed | None = None
     unknown_hours: int = Field(
         default=0,
-        description="How many more would match if include_unknown_hours were set; only roughly with max_minutes.",
+        description="How many more would match with include_unknown_hours. With max_minutes: known to be in reach.",
     )
+    travel_unavailable: bool = Field(default=False, description="No travel time could be calculated at all.")
     notes: list[str] = []
     attribution: str | None = None

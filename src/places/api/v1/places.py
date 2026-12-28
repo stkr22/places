@@ -20,7 +20,7 @@ router = APIRouter(prefix="/places", tags=["places"])
 class SearchQuery(SearchParams):
     """Search filters plus what only the UI needs."""
 
-    # False estimates travel times at once instead of asking the travel-time server.
+    # False answers at once without travel times, instead of waiting for the travel-time server.
     routed: bool = True
     # Also return the places that only miss the distance or time limit; the map fades them.
     include_outside: bool = False

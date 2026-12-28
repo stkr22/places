@@ -20,17 +20,71 @@ test('search, filters and the way back live in the URL', async ({ page, api, tag
   await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
 });
 
-test('nearby keeps what is in reach and shows the time', async ({ page, api, tag }) => {
+type Found = { results: { name: string; travel: unknown; time_unknown: boolean }[]; travel_unavailable: boolean };
+
+/** No travel-time server runs here. `answer` changes what the app gets once the times are there. */
+async function withTravelTimes(page: Page, answer: (found: Found) => Found, wait = Promise.resolve()) {
+  await page.route('**/auth/me', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), travel_times: true } });
+  });
+  await page.route(/api\/v1\/places\?.*mode=/, async (route) => {
+    const response = await route.fetch();
+    const found = (await response.json()) as Found;
+    if (route.request().url().includes('routed=false')) return route.fulfill({ json: found });
+    await wait;
+    await route.fulfill({ json: answer(found) });
+  });
+}
+
+test('nearby shows calculated times, and distances until they are there', async ({ page, api, tag }) => {
   await api.place({ name: `Near ${tag}`, lat: 52.554, lon: 13.395 });
-  await api.place({ name: `Far ${tag}`, lat: 52.7, lon: 13.7 });
+  await api.place({ name: `Detour ${tag}`, lat: 52.556, lon: 13.395 });
+  await api.place({ name: `Island ${tag}`, lat: 52.558, lon: 13.395 });
+  await api.place({ name: `Far ${tag}`, lat: 52.9, lon: 13.7 });
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await withTravelTimes(
+    page,
+    ({ results, ...rest }) => ({
+      ...rest,
+      travel_unavailable: false,
+      results: results
+        .filter(({ name }) => !name.startsWith('Detour'))
+        .map((place) => (place.name.startsWith('Near') ? { ...place, travel: { minutes: 7, borderline: false }, time_unknown: false } : place)),
+    }),
+    arrived,
+  );
   await page.goto(`/?q=${tag}`);
-  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '4 places' })).toBeVisible();
   await page.getByRole('button', { name: 'Nearby' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'On foot' }).click();
   await dialog.getByRole('button', { name: 'Show places' }).click();
-  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
-  await expect(page.getByRole('link', { name: new RegExp(`Near ${tag}.*min`) })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Checking routes' })).toBeVisible();
+  await expect(page.getByRole('link', { name: new RegExp(`Detour ${tag}.* m$`) })).toBeVisible();
+  await expect(page.getByText(/\d min$|time unknown/).filter({ visible: true })).toHaveCount(0);
+  arrive();
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await expect(page.getByRole('link', { name: new RegExp(`Near ${tag}.*7 min`) })).toBeVisible();
+  await expect(page.getByRole('link', { name: new RegExp(`Island ${tag}.* m.*time unknown`) })).toBeVisible();
+});
+
+test('without travel times the app says so instead of guessing', async ({ page, api, tag }) => {
+  await api.place({ name: `Near ${tag}`, lat: 52.554, lon: 13.395 });
+  await withTravelTimes(page, (found) => found);
+  await page.goto(`/?q=${tag}&near=52.5522,13.3939&mode=transit&min=30`);
+  await expect(page.getByText('Travel times aren’t available right now.')).toBeVisible();
+  await expect(page.getByRole('link', { name: new RegExp(`Near ${tag}.*time unknown`) })).toBeVisible();
+});
+
+test('without a travel-time server only the radius is on offer', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Nearby' }).click();
+  const dialog = page.getByRole('dialog');
+  for (const name of ['On foot', 'Bike', 'Transit', 'Car']) await expect(dialog.getByRole('button', { name })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Radius' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByText('isn’t set up')).toBeVisible();
 });
 
 test('without permission the app says how to get a position', async ({ page, context }) => {

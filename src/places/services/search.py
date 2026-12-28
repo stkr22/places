@@ -19,7 +19,7 @@ from places.services.errors import InvalidRequestError
 from places.services.geo import distance_m
 from places.services.geocode import GeocoderUnavailableError, get_geocoder
 from places.services.text import contains_all_words, fold
-from places.services.travel import TravelAnswer, estimate, get_travel_client
+from places.services.travel import TravelAnswer, get_travel_client, possible
 
 _FAR = float("inf")
 
@@ -34,7 +34,7 @@ async def search_places(
 ) -> SearchResponse:
     """Return matching places in order.
 
-    ``routed=False`` estimates travel times without asking the server, for an instant first answer.
+    ``routed=False`` leaves out the travel times, for an instant first answer with all places that could be in reach.
     ``include_outside`` also returns the places that only miss the distance or time limit.
     """
     catalog = await load_catalog(session, user_id)
@@ -48,17 +48,16 @@ async def search_places(
         notes.append(f"Places within the borders of {area.full_name}.")
     entries = _filter(catalog, params, moment or utcnow(), collection_order, area)
     origin = await _origin(catalog, params)
-    unknown_hours = 0
+    hidden: list[PlaceEntry] = []
     if (params.open_now or params.open_at) and not params.include_unknown_hours:
         params_with = params.model_copy(update={"include_unknown_hours": True})
         with_unknown = _filter(catalog, params_with, moment or utcnow(), collection_order, area)
         found = {entry.place.id for entry in entries}
         hidden = [entry for entry in with_unknown if entry.place.id not in found]
-        unknown_hours = sum(_roughly_within(params, origin, hidden))
 
     results: list[PlaceResult] = []
     outside: list[PlaceResult] = []
-    answer = await _travel(params, origin, entries, moment, routed=routed)
+    answer = await _travel(params, origin, entries + hidden, moment, routed=routed)
     for entry in entries:
         result = PlaceResult(**catalog.summary(entry).model_dump())
         if origin:
@@ -69,34 +68,35 @@ async def search_places(
             result.open_at_requested_time = entry.open_at(moment)
         if answer:
             result.travel = answer.times.get(entry.place.id)
-            result.within_minutes = result.travel is not None
-        limits = [limit for limit in (result.within_radius, result.within_minutes) if limit is not None]
-        (results if not limits or any(limits) else outside).append(result)
+            is_unknown = entry.place.id in answer.unknown
+            result.within_minutes = None if is_unknown else result.travel is not None
+            result.time_unknown = is_unknown and routed
+        (outside if _is_within(params, origin, entry, answer) is False else results).append(result)
 
     order = _order(params, collection_order, {e.place.id: e.place.created_at for e in entries})
     return SearchResponse(
         results=sorted(results, key=order),
         outside=sorted(outside, key=order) if include_outside else [],
         origin=origin,
-        unknown_hours=unknown_hours,
+        unknown_hours=sum(_is_within(params, origin, entry, answer) is True for entry in hidden),
+        travel_unavailable=routed and answer is not None and answer.unavailable,
         notes=notes + (answer.notes if answer else []),
         attribution=answer.attribution if answer else None,
     )
 
 
-def _roughly_within(params: SearchParams, origin: OriginUsed | None, entries: list[PlaceEntry]) -> list[bool]:
-    """Tell for each place whether it is within the limits, without asking for routes."""
-    if not origin or not (params.radius_m or params.mode):
-        return [True] * len(entries)
-    start = (origin.lat, origin.lon)
-    reachable = set()
-    if params.mode and params.max_minutes:
-        destinations = {entry.place.id: (entry.place.lat, entry.place.lon) for entry in entries}
-        reachable = estimate(start, params.mode, params.max_minutes, destinations).times.keys()
-    return [
-        entry.place.id in reachable or distance_m(*start, entry.place.lat, entry.place.lon) <= (params.radius_m or -1)
-        for entry in entries
-    ]
+def _is_within(
+    params: SearchParams, origin: OriginUsed | None, entry: PlaceEntry, answer: TravelAnswer | None
+) -> bool | None:
+    """Tell whether a place is within the distance or the time; None if its travel time is unknown."""
+    if not origin or not (params.radius_m or answer):
+        return True
+    place = entry.place
+    if params.radius_m and distance_m(origin.lat, origin.lon, place.lat, place.lon) <= params.radius_m:
+        return True
+    if answer and place.id in answer.unknown:
+        return None
+    return bool(answer) and place.id in answer.times
 
 
 def lookup_bias(catalog: Catalog) -> tuple[float, float] | None:
@@ -233,7 +233,7 @@ async def _travel(
     start = (origin.lat, origin.lon)
     destinations = {entry.place.id: (entry.place.lat, entry.place.lon) for entry in entries}
     if not routed:
-        return estimate(start, params.mode, params.max_minutes, destinations)
+        return TravelAnswer(unknown=possible(start, params.mode, params.max_minutes, destinations))
     return await get_travel_client().times(start, params.mode, params.max_minutes, destinations, departure)
 
 

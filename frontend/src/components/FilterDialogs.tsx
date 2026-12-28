@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bike, Car, CircleDot, Footprints, LocateFixed, MapPinned, TrainFront } from 'lucide-react';
 
+import { useHasTravelTimes } from '../api/hooks/useProfile';
 import { categoriesQuery, collectionsQuery, lookupQuery, tagsQuery } from '../api/queries';
 import type { Candidate } from '../api/types';
 import { inTreeOrder } from '../lib/collections';
@@ -145,7 +146,8 @@ interface NearbyProps extends Props {
 }
 
 export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyProps) {
-  const [draft, setDraft] = useState<Filters>({ ...filters, near: filters.near ?? 'me' });
+  const hasTravelTimes = useHasTravelTimes();
+  const [draft, setDraft] = useState<Filters>({ ...filters, near: filters.near ?? 'me', mode: hasTravelTimes ? filters.mode : 'radius' });
   const { status } = useGeolocation();
   const help = draft.near === 'me' ? GEOLOCATION_HELP[status] : undefined;
   // Around an address, a distance says more than the way there; a choice already made stays.
@@ -217,8 +219,9 @@ export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyP
                 <button
                   key={mode}
                   type="button"
+                  disabled={mode !== 'radius' && !hasTravelTimes}
                   aria-pressed={draft.mode === mode}
-                  className="flex h-18 flex-col items-center justify-center gap-1 rounded-xl border border-line text-[0.95rem] font-medium hover:border-line-strong aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
+                  className="flex h-18 flex-col items-center justify-center gap-1 rounded-xl border border-line text-[0.95rem] font-medium enabled:hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
                   onClick={() => {
                     setChoseReach(true);
                     setDraft({ ...draft, mode, minutes: mode === 'radius' ? draft.minutes : Math.min(draft.minutes, MAX_MINUTES[mode]) });
@@ -230,6 +233,7 @@ export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyP
               );
             })}
           </div>
+          {!hasTravelTimes && <p className="mt-2 text-[0.95rem] text-muted">Travel times need a travel-time server, which isn’t set up.</p>}
         </fieldset>
         <label className="block">
           <span className="mb-1 flex items-baseline justify-between font-medium">

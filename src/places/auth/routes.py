@@ -186,7 +186,7 @@ async def read_me(
             _set_session_cookie(response, request.cookies[SESSION_COOKIE_NAME], max_age_seconds)
     settings = get_settings()
     map_start = MapStart(lat=settings.MAP_START_LAT, lon=settings.MAP_START_LON, zoom=settings.MAP_START_ZOOM)
-    return MeRead(**current_user.model_dump(), map_start=map_start)
+    return MeRead(**current_user.model_dump(), map_start=map_start, travel_times=bool(settings.TRAVEL_TIME_URL))
 
 
 @router.get("/sessions", response_model=list[AuthSessionRead])

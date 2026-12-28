@@ -125,8 +125,9 @@ async def test_the_marktplatz_question(agent: Agent, client: httpx.AsyncClient, 
     answer = await agent.call("find_places", **filters)
     (place,) = answer["places"]
     assert (place["name"], place["last_visit"], place["liked_dishes"]) == ("Trattoria", "2026-06-01", ["Vitello"])
-    assert 0 < place["minutes"] <= 30
-    assert place["time_is"] == "rough"
+    # No travel server runs here, and an agent must not take the distance for a time.
+    assert ("minutes" in place, place["time_is"]) == (False, "unknown")
+    assert "not available" in answer["notes"][0]
     details = await agent.call("get_place", place=place["id"])
     assert details["google_maps"].startswith("https://www.google.com/maps/")
     assert answer["origin"]["name"].startswith("Marktplatz")

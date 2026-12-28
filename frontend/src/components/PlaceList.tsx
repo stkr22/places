@@ -18,6 +18,7 @@ export function ResultsHeader({ results, filters }: { results: Results; filters:
   if (isError) text = 'Couldn’t load your places';
   else if (results.isLost) text = 'Where are you?';
   else if (isLocating) text = 'Finding your position';
+  else if (isRouting) text = 'Checking routes';
   const busy = isLocating || isRouting;
   return (
     <div className="flex items-baseline justify-between gap-3 px-5 pb-2 md:pt-2">
@@ -25,10 +26,7 @@ export function ResultsHeader({ results, filters }: { results: Results; filters:
         {text}
       </h2>
       {busy ? (
-        <span className="flex items-center gap-1.5 text-[0.95rem] text-muted">
-          <LoaderCircle className="h-4 w-4 animate-spin" />
-          {isRouting && 'Checking routes'}
-        </span>
+        <LoaderCircle className="h-4 w-4 animate-spin text-muted" />
       ) : (
         filters.near && filters.mode === 'car' && <span className="text-[0.95rem] text-muted">without traffic or parking</span>
       )}
@@ -103,9 +101,14 @@ export function PlaceList({ results, filters, search, currentId, onReset, onPick
       </Message>
     );
   }
-  const isRough = places.some((place) => place.travel?.rough);
   return (
     <>
+      {isRouting && <p className="px-5 pb-2 text-[0.95rem] text-muted">Closest first. Those that take too long disappear in a moment.</p>}
+      {data.travel_unavailable && (
+        <p role="status" className="px-5 pb-2 text-warn">
+          Travel times aren’t available right now. These are the closest places, but how long it takes to get there is unknown.
+        </p>
+      )}
       <ul className="divide-y divide-line">
         {places.map((place) => (
           // Rows off screen cost nothing, which keeps long lists smooth.
@@ -120,17 +123,12 @@ export function PlaceList({ results, filters, search, currentId, onReset, onPick
         ))}
       </ul>
       {unknown && <p className="px-5 py-4 text-[0.95rem] text-muted">{unknown}</p>}
-      {filters.near && data.origin && (
+      {filters.near && data.attribution && (
         <footer className="px-5 py-4 text-sm text-muted">
-          {isRough && !isRouting && <p className="mb-1">Times marked ~ are rough guesses from the distance.</p>}
-          {data.attribution && (
-            <p>
-              Travel times by{' '}
-              <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer" className="underline">
-                Transitous and its sources
-              </a>
-            </p>
-          )}
+          Travel times by{' '}
+          <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer" className="underline">
+            Transitous and its sources
+          </a>
         </footer>
       )}
     </>

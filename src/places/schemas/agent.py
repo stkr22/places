@@ -62,7 +62,7 @@ class FoundPlace(Lean):
     review: list[ReviewReason] = []
     distance_m: int | None = None
     minutes: int | None = None
-    time_is: Literal["rough", "borderline"] | None = None
+    time_is: Literal["borderline", "unknown"] | None = None
 
     @classmethod
     def from_result(cls, result: PlaceResult, *, brief: bool) -> Self:
@@ -74,7 +74,7 @@ class FoundPlace(Lean):
             closed=result.closed or ("reported" if result.closed_permanently else None),
             distance_m=result.distance_m,
             minutes=travel.minutes if travel else None,
-            time_is=("rough" if travel.rough else "borderline" if travel.borderline else None) if travel else None,
+            time_is="unknown" if result.time_unknown else "borderline" if travel and travel.borderline else None,
         )
         if brief:
             return found

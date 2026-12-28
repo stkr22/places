@@ -46,6 +46,7 @@ async def test_me_returns_profile(client: httpx.AsyncClient):
     body = response.json()
     assert body["email"] == "user@example.com"
     assert body["map_start"] == {"lat": 50, "lon": 10, "zoom": 4}
+    assert body["travel_times"] is False
 
 
 async def test_map_start_comes_from_the_environment(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch):
