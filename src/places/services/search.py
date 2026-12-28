@@ -89,7 +89,7 @@ def _collection_order(catalog: Catalog, params: SearchParams) -> dict[uuid.UUID,
     wanted = fold(params.collection)
     for collection in catalog.collections:
         if wanted in (str(collection.id), fold(collection.name)):
-            return {place_id: i for i, place_id in enumerate(catalog.collection_places.get(collection.id, []))}
+            return {place_id: i for i, place_id in enumerate(catalog.places_within(collection.id))}
     names = ", ".join(collection.name for collection in catalog.collections) or "none"
     raise InvalidRequestError(f'There is no collection "{params.collection}". Existing ones: {names}.')
 

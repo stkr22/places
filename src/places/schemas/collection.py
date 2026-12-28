@@ -2,10 +2,10 @@
 
 import uuid
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from places.schemas.common import LongText, Name, Schema
-from places.schemas.place import PlaceSummary
+from places.schemas.place import CollectionRef, PlaceSummary
 
 
 class CollectionCreate(Schema):
@@ -13,6 +13,7 @@ class CollectionCreate(Schema):
 
     name: Name
     description: LongText = ""
+    parent_id: uuid.UUID | None = None
 
 
 class CollectionUpdate(Schema):
@@ -20,6 +21,7 @@ class CollectionUpdate(Schema):
 
     name: Name = ""
     description: LongText = ""
+    parent_id: uuid.UUID | None = None
 
 
 class CollectionPlaces(Schema):
@@ -34,7 +36,8 @@ class CollectionSummary(BaseModel):
     id: uuid.UUID
     name: str
     description: str
-    place_count: int
+    parent_id: uuid.UUID | None
+    place_count: int = Field(description="Including the places of the collections in it.")
     # Up to four covers for a preview.
     cover_photo_ids: list[uuid.UUID]
 
@@ -45,4 +48,7 @@ class CollectionRead(BaseModel):
     id: uuid.UUID
     name: str
     description: str
+    parent: CollectionRef | None
+    children: list[CollectionSummary]
     places: list[PlaceSummary]
+    places_in_children: list[PlaceSummary] = Field(description="Those that are not in places as well.")

@@ -3,11 +3,12 @@
 import uuid
 from difflib import SequenceMatcher
 
-from sqlmodel import select
+from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from places.config import get_settings
-from places.models import Category, Photo, Place
+from places.db import begin_write
+from places.models import Category, MatchStatus, Photo, Place, ProviderMatch, ProviderValue
 from places.models.base import utcnow
 from places.schemas.place import PlaceCreate, PlaceUpdate, SimilarPlace
 from places.services import photo_files
@@ -17,6 +18,7 @@ from places.services.geo import distance_m
 from places.services.text import fold
 
 SIMILAR_WITHIN_M = 100
+_OSM = "osm"
 _SIMILAR_NAME = 0.75
 
 
@@ -38,21 +40,26 @@ async def create_place(session: AsyncSession, data: PlaceCreate) -> Place:
 async def store_place(session: AsyncSession, data: PlaceCreate) -> Place:
     """Do the work of ``create_place`` within the caller's transaction."""
     await _require_category(session, data.category_id)
-    place = Place(**data.model_dump())
+    place = Place(**data.model_dump(exclude={"osm_id"}))
     place.timezone = place.timezone or get_settings().DEFAULT_TIMEZONE
     session.add(place)
     await session.flush()
+    if data.osm_id:
+        await _link_osm(session, place.id, data.osm_id)
     return place
 
 
 async def update_place(session: AsyncSession, place_id: uuid.UUID, data: PlaceUpdate) -> Place:
     """Change the given fields of a place."""
+    await begin_write(session)
     place = await get_place(session, place_id)
     changes = data.model_dump(exclude_unset=True)
     if "category_id" in changes:
         await _require_category(session, changes["category_id"])
     if changes.get("timezone") == "":
         changes["timezone"] = get_settings().DEFAULT_TIMEZONE
+    if "osm_id" in changes:
+        await _link_osm(session, place_id, changes.pop("osm_id"))
     place.sqlmodel_update(changes)
     place.updated_at = utcnow()
     session.add(place)
@@ -84,6 +91,23 @@ def find_similar(catalog: Catalog, name: str, lat: float, lon: float) -> list[Si
 
 def _similar(first: str, second: str) -> bool:
     return first in second or second in first or SequenceMatcher(None, first, second).ratio() >= _SIMILAR_NAME
+
+
+async def _link_osm(session: AsyncSession, place_id: uuid.UUID, external_id: str) -> None:
+    """Take a person's word for the entry in OpenStreetMap; the worker then fetches its values."""
+    match = await session.get(ProviderMatch, (place_id, _OSM), populate_existing=True)
+    present = match.external_id if match is not None and match.status == MatchStatus.LINKED else ""
+    if external_id == present:
+        return
+    match = match or ProviderMatch(place_id=place_id, provider=_OSM, status=MatchStatus.LINKED)
+    # Taking the entry away means that it was wrong, so the worker must not find it again.
+    match.status = MatchStatus.LINKED if external_id else MatchStatus.REJECTED
+    match.external_id = external_id
+    match.candidates = []
+    match.checked_at = None
+    session.add(match)
+    values = delete(ProviderValue).where(col(ProviderValue.place_id) == place_id, col(ProviderValue.provider) == _OSM)
+    await session.exec(values)
 
 
 async def _require_category(session: AsyncSession, category_id: uuid.UUID) -> None:

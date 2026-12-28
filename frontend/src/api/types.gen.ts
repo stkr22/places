@@ -923,6 +923,8 @@ export interface components {
              * @default
              */
             description: string;
+            /** Parent Id */
+            parent_id?: string | null;
         };
         /**
          * CollectionPlaces
@@ -946,8 +948,16 @@ export interface components {
             name: string;
             /** Description */
             description: string;
+            parent: components["schemas"]["CollectionRef"] | null;
+            /** Children */
+            children: components["schemas"]["CollectionSummary"][];
             /** Places */
             places: components["schemas"]["PlaceSummary"][];
+            /**
+             * Places In Children
+             * @description Those that are not in places as well.
+             */
+            places_in_children: components["schemas"]["PlaceSummary"][];
         };
         /**
          * CollectionRef
@@ -976,7 +986,12 @@ export interface components {
             name: string;
             /** Description */
             description: string;
-            /** Place Count */
+            /** Parent Id */
+            parent_id: string | null;
+            /**
+             * Place Count
+             * @description Including the places of the collections in it.
+             */
             place_count: number;
             /** Cover Photo Ids */
             cover_photo_ids: string[];
@@ -996,6 +1011,8 @@ export interface components {
              * @default
              */
             description: string;
+            /** Parent Id */
+            parent_id?: string | null;
         };
         /**
          * Description
@@ -1560,6 +1577,22 @@ export interface components {
              */
             google_place_id: string;
             /**
+             * Google Maps Url
+             * @default
+             */
+            google_maps_url: string;
+            /**
+             * Apple Maps Url
+             * @default
+             */
+            apple_maps_url: string;
+            /**
+             * Osm Id
+             * @description The entry in OpenStreetMap, as link or id. Empty: found by itself.
+             * @default
+             */
+            osm_id: string;
+            /**
              * Category Id
              * Format: uuid
              */
@@ -1661,6 +1694,10 @@ export interface components {
             reservation_hint: string;
             /** Google Place Id */
             google_place_id: string;
+            /** Google Maps Url */
+            google_maps_url: string;
+            /** Apple Maps Url */
+            apple_maps_url: string;
             /**
              * Created At
              * Format: date-time
@@ -1937,6 +1974,22 @@ export interface components {
              * @default
              */
             google_place_id: string;
+            /**
+             * Google Maps Url
+             * @default
+             */
+            google_maps_url: string;
+            /**
+             * Apple Maps Url
+             * @default
+             */
+            apple_maps_url: string;
+            /**
+             * Osm Id
+             * @description The entry in OpenStreetMap, as link or id. Empty: found by itself.
+             * @default
+             */
+            osm_id: string;
             /**
              * Category Id
              * Format: uuid

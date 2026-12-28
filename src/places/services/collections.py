@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from places.db import begin_write
 from places.models import Collection, CollectionEntry, Place
 from places.schemas.collection import CollectionCreate, CollectionRead, CollectionSummary, CollectionUpdate
+from places.schemas.place import CollectionRef
 from places.services.catalog import Catalog
 from places.services.errors import ConflictError, InvalidRequestError, NotFoundError
 from places.services.text import fold
@@ -19,32 +20,39 @@ _PREVIEW_COVERS = 4
 
 def list_collections(catalog: Catalog) -> list[CollectionSummary]:
     """Return all collections by name."""
-    summaries = []
-    for collection in catalog.collections:
-        place_ids = catalog.collection_places.get(collection.id, [])
-        covers = [photo.id for place_id in place_ids for photo in catalog.places[place_id].photos if photo.is_cover]
-        summaries.append(
-            CollectionSummary(
-                id=collection.id,
-                name=collection.name,
-                description=collection.description,
-                place_count=len(place_ids),
-                cover_photo_ids=covers[:_PREVIEW_COVERS],
-            )
-        )
-    return summaries
+    return [_summary(catalog, collection) for collection in catalog.collections]
+
+
+def _summary(catalog: Catalog, collection: Collection) -> CollectionSummary:
+    place_ids = catalog.places_within(collection.id)
+    covers = [photo.id for place_id in place_ids for photo in catalog.places[place_id].photos if photo.is_cover]
+    return CollectionSummary(
+        id=collection.id,
+        name=collection.name,
+        description=collection.description,
+        parent_id=collection.parent_id,
+        place_count=len(place_ids),
+        cover_photo_ids=covers[:_PREVIEW_COVERS],
+    )
 
 
 def read_collection(catalog: Catalog, collection_id: uuid.UUID) -> CollectionRead:
     """Return a collection with its places in order."""
-    collection = next((c for c in catalog.collections if c.id == collection_id), None)
+    by_id = {collection.id: collection for collection in catalog.collections}
+    collection = by_id.get(collection_id)
     if collection is None:
         raise NotFoundError("Collection not found")
+    parent = by_id[collection.parent_id] if collection.parent_id else None
+    own = catalog.collection_places.get(collection_id, [])
+    below = catalog.places_within(collection_id)[len(own) :]
     return CollectionRead(
         id=collection.id,
         name=collection.name,
         description=collection.description,
-        places=[catalog.summary(catalog.places[i]) for i in catalog.collection_places.get(collection_id, [])],
+        parent=CollectionRef(id=parent.id, name=parent.name) if parent else None,
+        children=[_summary(catalog, child) for child in catalog.children(collection_id)],
+        places=[catalog.summary(catalog.places[i]) for i in own],
+        places_in_children=[catalog.summary(catalog.places[i]) for i in below],
     )
 
 
@@ -59,6 +67,7 @@ async def create_collection(session: AsyncSession, data: CollectionCreate) -> Co
 async def store_collection(session: AsyncSession, data: CollectionCreate) -> Collection:
     """Do the work of ``create_collection`` within the caller's transaction."""
     await _require_free_name(session, data.name)
+    await _require_parent(session, data.parent_id)
     collection = Collection(**data.model_dump())
     session.add(collection)
     await session.flush()
@@ -79,6 +88,8 @@ async def store_changes(session: AsyncSession, collection_id: uuid.UUID, data: C
     changes = data.model_dump(exclude_unset=True)
     if "name" in changes:
         await _require_free_name(session, changes["name"], but=collection_id)
+    if "parent_id" in changes:
+        await _require_parent(session, changes["parent_id"], of=collection_id)
     collection.sqlmodel_update(changes)
     session.add(collection)
     await session.flush()
@@ -147,6 +158,19 @@ async def get_collection(session: AsyncSession, collection_id: uuid.UUID) -> Col
 async def _place_ids(session: AsyncSession, collection_id: uuid.UUID) -> Sequence[uuid.UUID]:
     query = select(CollectionEntry.place_id).where(CollectionEntry.collection_id == collection_id)
     return (await session.exec(query.order_by(col(CollectionEntry.position)))).all()
+
+
+async def _require_parent(session: AsyncSession, parent_id: uuid.UUID | None, of: uuid.UUID | None = None) -> None:
+    """Keep it at one level, which also rules out circles."""
+    if parent_id is None:
+        return
+    parent = await session.get(Collection, parent_id)
+    if parent is None:
+        raise InvalidRequestError("The collection to put it in doesn't exist (any more)")
+    if parent.parent_id is not None:
+        raise InvalidRequestError(f'"{parent.name}" is itself part of a collection, so it can\'t hold others')
+    if parent_id == of or (of and (await session.exec(select(Collection).where(Collection.parent_id == of))).first()):
+        raise InvalidRequestError("A collection that holds others can't be part of one")
 
 
 async def _require_free_name(session: AsyncSession, name: str, but: uuid.UUID | None = None) -> None:

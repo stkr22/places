@@ -34,3 +34,29 @@ test('group places, order them and see them on the map', async ({ page, api, tag
   await page.getByRole('link', { name: 'Show on map' }).click();
   await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
 });
+
+test('a collection holds others and covers their places', async ({ page, api, tag }) => {
+  const [kyoto, osaka] = [await api.place({ name: `Tempel ${tag}` }), await api.place({ name: `Burg ${tag}` })];
+  const headers = { 'X-Requested-With': 'places' };
+  const ids: string[] = [];
+  for (const [name, places] of [['Japan', []], ['Kyoto', [kyoto.id]], ['Osaka', [osaka.id]]] as const) {
+    const { id } = await api.post<{ id: string }>('/collections', { name: `${name} ${tag}` });
+    await page.request.put(`/api/v1/collections/${id}/places`, { data: { place_ids: places }, headers });
+    ids.push(id);
+  }
+  await page.request.patch(`/api/v1/collections/${ids[1]}`, { data: { parent_id: ids[0] }, headers });
+
+  await page.goto(`/collections/${ids[2]}`);
+  await page.getByRole('button', { name: 'Edit collection' }).click();
+  await page.getByLabel('Part of').selectOption({ label: `Japan ${tag}` });
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('link', { name: `Japan ${tag}` }).click();
+  const inside = page.getByRole('list', { name: `Collections in Japan ${tag}` });
+  await expect(inside.getByRole('listitem')).toContainText([`Kyoto ${tag}`, `Osaka ${tag}`]);
+  await page.getByRole('link', { name: 'Show on map' }).click();
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+
+  await page.goto('/collections');
+  await expect(page.getByRole('link', { name: `Japan ${tag}` })).toContainText('2 collections, 2 places');
+  await expect(page.getByRole('link', { name: `Kyoto ${tag}` })).toBeHidden();
+});

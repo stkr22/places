@@ -203,6 +203,15 @@ class Catalog:
             raise NotFoundError("Place not found")
         return entry
 
+    def children(self, collection_id: uuid.UUID) -> list[Collection]:
+        """Return the collections in a collection, by name."""
+        return [collection for collection in self.collections if collection.parent_id == collection_id]
+
+    def places_within(self, collection_id: uuid.UUID) -> list[uuid.UUID]:
+        """Return the places of a collection in order, followed by those of the collections in it."""
+        ids = [collection_id, *(child.id for child in self.children(collection_id))]
+        return list(dict.fromkeys(place_id for i in ids for place_id in self.collection_places.get(i, [])))
+
     def unclear_matches(self) -> list[UnclearMatch]:
         """Return the matches that wait for a decision, by name of the place."""
         found = [
@@ -263,6 +272,8 @@ class Catalog:
                     "reservation_url",
                     "reservation_hint",
                     "google_place_id",
+                    "google_maps_url",
+                    "apple_maps_url",
                     "created_at",
                 }
             ),

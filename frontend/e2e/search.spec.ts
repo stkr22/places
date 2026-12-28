@@ -78,3 +78,35 @@ test('the sheet opens by tap and by drag', async ({ page, isMobile }) => {
   await page.getByRole('button', { name: 'Show more of the list' }).press('Enter');
   await expect(sheet).toHaveAttribute('data-stop', 'half');
 });
+
+test('filters leave the view alone, a collection and the button move it', async ({ page, api, tag }) => {
+  const near = await api.place({ name: `Nah ${tag}`, lat: 52.55, lon: 13.39 });
+  const far = await api.place({ name: `Fern ${tag}`, lat: 48.14, lon: 11.57 });
+  const { id } = await api.post<{ id: string }>('/collections', { name: `Reise ${tag}` });
+  await page.request.put(`/api/v1/collections/${id}/places`, { data: { place_ids: [near.id, far.id] }, headers: { 'X-Requested-With': 'places' } });
+  const zoom = () => page.evaluate(() => (JSON.parse(localStorage.getItem('places.map-view')!) as { zoom: number }).zoom);
+  const start = async (path: string) => {
+    await page.goto('/settings');
+    await page.evaluate(() => localStorage.setItem('places.map-view', JSON.stringify({ center: [13.39, 52.55], zoom: 14 })));
+    await page.goto(path);
+    await expect(page.getByTestId('map')).toHaveAttribute('data-styled', 'true');
+  };
+
+  await start('/');
+  await page.getByLabel('Search your places').fill(tag);
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await page.getByRole('button', { name: 'Wishlist' }).click();
+  await expect(page).toHaveURL(/wishlist/);
+  await page.waitForTimeout(800);
+  expect(await zoom()).toBe(14);
+  await page.getByRole('button', { name: 'Show all results on the map' }).click();
+  await expect.poll(zoom).toBeLessThan(9);
+
+  // Nothing of it is in view, so the map has to move.
+  await start('/');
+  await page.getByLabel('Search your places').fill(`Fern ${tag}`);
+  await expect.poll(zoom).toBeGreaterThan(14.5);
+
+  await start(`/?collection=${id}`);
+  await expect.poll(zoom).toBeLessThan(9);
+});

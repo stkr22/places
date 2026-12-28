@@ -95,4 +95,5 @@ class CollectionListing(BaseModel):
     id: uuid.UUID
     name: str
     description: str
+    parent: str | None = Field(description="The collection it is part of; that one then covers these places too.")
     places: list[CollectionPlace]

@@ -119,3 +119,17 @@ test('setting the pin starts with an overview when no map was seen yet', async (
   expect(body).toMatchObject({ lat: 50, lon: 10 });
   expect(body).not.toHaveProperty('zoom');
 });
+
+test('links to map apps can be pasted', async ({ page, api, tag }) => {
+  const place = await api.place({ name: `Laden ${tag}` });
+  await page.goto(`/places/${place.id}/edit`);
+  await page.getByText('Links to map apps').click();
+  await page.getByLabel('Google Maps').fill('https://maps.app.goo.gl/abc');
+  await page.getByLabel('OpenStreetMap').fill('https://www.openstreetmap.org/node/42');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('link', { name: 'Google Maps', exact: true })).toHaveAttribute('href', 'https://maps.app.goo.gl/abc');
+  await expect(page.getByRole('link', { name: 'Directions in Google Maps' })).toHaveAttribute('href', /google\.com\/maps\/dir/);
+  await page.goto(`/places/${place.id}/edit`);
+  await page.getByText('Links to map apps').click();
+  await expect(page.getByLabel('OpenStreetMap')).toHaveValue('https://www.openstreetmap.org/node/42');
+});

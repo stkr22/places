@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
-import { LocateFixed, X } from 'lucide-react';
+import { LocateFixed, Maximize, X } from 'lucide-react';
 
 import { FilterBar } from '../components/FilterBar';
 import { FilterDialog, NearbyDialog } from '../components/FilterDialogs';
@@ -12,7 +12,7 @@ import { PlaceList, ResultsHeader } from '../components/PlaceList';
 import { PEEK_PX, Sheet } from '../components/Sheet';
 import type { SheetStop } from '../components/Sheet';
 import { useToast } from '../components/Toast';
-import { readFilters, writeFilters } from '../lib/filters';
+import { areaKey, readFilters, writeFilters } from '../lib/filters';
 import type { Filters } from '../lib/filters';
 import { GEOLOCATION_HELP, startGeolocation, useGeolocation } from '../lib/geolocation';
 import type { Point } from '../lib/geolocation';
@@ -35,6 +35,7 @@ export function MapPage() {
   const [dialog, setDialog] = useState<'filters' | 'nearby'>();
   const [picking, setPicking] = useState<Filters>();
   const [following, setFollowing] = useState(false);
+  const [showAll, setShowAll] = useState(0);
   const [stop, setStop] = useState<SheetStop>();
 
   // A bookmarked "nearby" view needs the position without another tap.
@@ -111,7 +112,22 @@ export function MapPage() {
           onPick={picking ? pick : undefined}
           padding={isDesktop ? { top: 60, bottom: 50, left: 50, right: 50 } : { top: 150, bottom: PEEK_PX + 40, left: 40, right: 40 }}
           fitKey={search}
+          areaKey={areaKey(filters)}
+          showAll={showAll}
         />
+        <button
+          type="button"
+          aria-label="Show all results on the map"
+          title="Show all results"
+          className="btn-float absolute right-3 md:bottom-24 md:right-4"
+          style={isDesktop ? undefined : { bottom: PEEK_PX + 72 }}
+          onClick={() => {
+            setFollowing(false);
+            setShowAll((count) => count + 1);
+          }}
+        >
+          <Maximize className="h-5 w-5" />
+        </button>
         <button
           type="button"
           aria-label="Show my position"

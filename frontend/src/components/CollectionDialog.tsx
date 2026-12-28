@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { createCollection, setInCollection } from '../api/mutations';
 import { collectionsQuery } from '../api/queries';
 import type { PlaceRead } from '../api/types';
+import { inTreeOrder } from '../lib/collections';
 import { plural } from '../lib/format';
 import { Dialog } from './ui/Dialog';
 
@@ -32,8 +33,8 @@ export function CollectionDialog({ place, onClose }: { place: PlaceRead; onClose
       }
     >
       <ul>
-        {collections.map((collection) => (
-          <li key={collection.id}>
+        {inTreeOrder(collections).map((collection) => (
+          <li key={collection.id} className={collection.parent_id ? 'pl-8' : ''}>
             <label className="flex min-h-12 items-center gap-3">
               <input
                 type="checkbox"

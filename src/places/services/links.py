@@ -16,9 +16,10 @@ def map_links(place: Place) -> MapLinks:
     if place.google_place_id:
         google["query_place_id"] = place.google_place_id
         directions["destination_place_id"] = place.google_place_id
+    pin = urlencode({"coordinate": coordinate, "name": place.name})
     return MapLinks(
-        google=f"https://www.google.com/maps/search/?{urlencode(google)}",
+        google=place.google_maps_url or f"https://www.google.com/maps/search/?{urlencode(google)}",
         google_directions=f"https://www.google.com/maps/dir/?{urlencode(directions)}",
-        apple=f"https://maps.apple.com/place?{urlencode({'coordinate': coordinate, 'name': place.name})}",
+        apple=place.apple_maps_url or f"https://maps.apple.com/place?{pin}",
         apple_directions=f"https://maps.apple.com/directions?{urlencode({'destination': coordinate})}",
     )

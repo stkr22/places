@@ -41,3 +41,52 @@ async def test_names_are_unique(client: httpx.AsyncClient) -> None:
     assert (await client.post("/api/v1/collections", json={"name": "summer "})).status_code == 409
     renamed = await client.patch(f"/api/v1/collections/{first['id']}", json={"name": "SUMMER", "description": "sun"})
     assert (renamed.json()["name"], renamed.json()["description"]) == ("SUMMER", "sun")
+
+
+async def test_a_collection_covers_the_places_of_those_in_it(client: httpx.AsyncClient, add_place: AddPlace) -> None:
+    a, b, c = [(await add_place(name))["id"] for name in ("A", "B", "C")]
+
+    async def create(name: str, places: list[str], parent: str | None = None) -> str:
+        made = (await client.post("/api/v1/collections", json={"name": name, "parent_id": parent})).json()["id"]
+        await client.put(f"/api/v1/collections/{made}/places", json={"place_ids": places})
+        return made
+
+    japan = await create("Japan", [c])
+    kyoto = await create("Kyoto", [b, c], japan)
+    osaka = await create("Osaka", [a])
+    assert (await client.patch(f"/api/v1/collections/{osaka}", json={"parent_id": japan})).status_code == 200
+
+    found = (await client.get(f"/api/v1/collections/{japan}")).json()
+    assert [child["name"] for child in found["children"]] == ["Kyoto", "Osaka"]
+    assert [place["name"] for place in found["places"]] == ["C"]
+    assert [place["name"] for place in found["places_in_children"]] == ["B", "A"]
+    assert (await client.get(f"/api/v1/collections/{kyoto}")).json()["parent"] == {"id": japan, "name": "Japan"}
+    counts = {row["name"]: row["place_count"] for row in (await client.get("/api/v1/collections")).json()}
+    assert counts == {"Japan": 3, "Kyoto": 2, "Osaka": 1}
+    results = (await client.get("/api/v1/places?collection=japan")).json()["results"]
+    assert [place["name"] for place in results] == ["C", "B", "A"]
+
+    # Renaming leaves the parent alone; null takes a collection out.
+    await client.patch(f"/api/v1/collections/{osaka}", json={"name": "Osaka 2026"})
+    assert (await client.get(f"/api/v1/collections/{osaka}")).json()["parent"]["name"] == "Japan"
+    await client.patch(f"/api/v1/collections/{osaka}", json={"parent_id": None})
+    assert (await client.get(f"/api/v1/collections/{osaka}")).json()["parent"] is None
+
+    # The collections in a deleted one stay, with their places.
+    await client.delete(f"/api/v1/collections/{japan}")
+    left = (await client.get(f"/api/v1/collections/{kyoto}")).json()
+    assert (left["parent"], len(left["places"])) == (None, 2)
+
+
+async def test_collections_nest_one_level_deep(client: httpx.AsyncClient) -> None:
+    async def create(name: str, parent: str | None = None) -> httpx.Response:
+        return await client.post("/api/v1/collections", json={"name": name, "parent_id": parent})
+
+    top = (await create("Top")).json()["id"]
+    inner = (await create("Inner", top)).json()["id"]
+    other = (await create("Other")).json()["id"]
+    assert (await create("Deeper", inner)).status_code == 400
+    assert (await create("Lost", str(uuid.uuid4()))).status_code == 400
+    for collection, parent in ((top, other), (top, top), (other, other), (top, inner)):
+        answer = await client.patch(f"/api/v1/collections/{collection}", json={"parent_id": parent})
+        assert answer.status_code == 400

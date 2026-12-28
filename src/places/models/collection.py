@@ -17,6 +17,8 @@ class Collection(SQLModel, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     name: str = Field(unique=True)
     description: str = ""
+    # One level only: a collection with a parent has none below it.
+    parent_id: uuid.UUID | None = Field(default=None, foreign_key="collections.id", ondelete="SET NULL")
     created_at: datetime = Field(default_factory=utcnow, sa_column=Column(utc_datetime_type(), nullable=False))
 
 

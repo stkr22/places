@@ -55,7 +55,12 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
     reservation_hint: place?.reservation_hint ?? '',
     opening_hours_note: place?.opening_hours_note ?? '',
     timezone: place?.timezone ?? '',
+    google_maps_url: place?.google_maps_url ?? '',
+    apple_maps_url: place?.apple_maps_url ?? '',
   });
+  const osmId = place?.matches.find(({ provider, status }) => provider === 'osm' && status === 'linked')?.external_id;
+  const [knownOsm] = useState(osmId ? `https://www.openstreetmap.org/${osmId}` : '');
+  const [osm, setOsm] = useState(knownOsm);
   const [categoryId, setCategoryId] = useState(place?.category.id);
   const [placeTags, setPlaceTags] = useState(place?.tags ?? []);
   const [hours, setHours] = useState<HoursText>(() => {
@@ -67,7 +72,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
   const [tried, setTried] = useState(false);
   // Not derived from the hours: the section would close while someone types them.
   const [showsMore, setShowsMore] = useState(!!place);
-  const snapshot = JSON.stringify([point, fields, categoryId, placeTags, hours]);
+  const snapshot = JSON.stringify([point, fields, categoryId, placeTags, hours, osm]);
   const [initial] = useState(snapshot);
   const set = (change: Partial<typeof fields>) => setFields({ ...fields, ...change });
 
@@ -89,6 +94,8 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
         category_id: categoryId,
         tags: placeTags,
         opening_hours: hasHours(parsed) ? parsed : null,
+        // Left out if untouched: the worker may have found the entry while the form was open.
+        ...(osm.trim() !== knownOsm && { osm_id: osm.trim() }),
       });
     },
     onSuccess: () => notify(place ? 'Place changed' : 'Place added'),
@@ -199,6 +206,25 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
             <HoursInput hours={hours} wrongDays={wrongDays} onChange={setHours} />
             <Field label="Exceptions">
               {(props) => <input {...props} value={fields.opening_hours_note} maxLength={500} placeholder="Closed in August" className="field" onChange={(event) => set({ opening_hours_note: event.target.value })} />}
+            </Field>
+          </div>
+        </details>
+
+        <details className="group -mt-4 border-t border-line pt-2">
+          <summary className="flex min-h-11 list-none items-center justify-between font-medium [&::-webkit-details-marker]:hidden">
+            Links to map apps
+            <ChevronDown className="h-5 w-5 text-muted transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="flex flex-col gap-5 pt-3">
+            <p className="text-muted">Only needed if the app picks the wrong entry. In the map app, choose “Share” and copy the link.</p>
+            <Field label="Google Maps">
+              {(props) => <input {...props} type="url" inputMode="url" value={fields.google_maps_url} placeholder="https://maps.app.goo.gl/…" className="field" onChange={(event) => set({ google_maps_url: event.target.value })} />}
+            </Field>
+            <Field label="Apple Maps">
+              {(props) => <input {...props} type="url" inputMode="url" value={fields.apple_maps_url} placeholder="https://maps.apple.com/…" className="field" onChange={(event) => set({ apple_maps_url: event.target.value })} />}
+            </Field>
+            <Field label="OpenStreetMap">
+              {(props) => <input {...props} value={osm} placeholder="https://www.openstreetmap.org/node/…" className="field" onChange={(event) => setOsm(event.target.value)} />}
             </Field>
           </div>
         </details>

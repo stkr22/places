@@ -34,8 +34,12 @@ interface Props {
   onPick?: (point: Point) => void;
   /** Parts of the map that other controls cover. */
   padding: PaddingOptions;
-  /** The view moves to the results whenever this changes. */
+  /** All filters. When they change, the view only moves if none of the results is in it. */
   fitKey: string;
+  /** The filters that name an area, such as a collection. The view moves to the results whenever they change. */
+  areaKey: string;
+  /** Counts the requests to show all results. */
+  showAll: number;
 }
 
 function savedView(): { center: [number, number]; zoom: number } | undefined {
@@ -149,13 +153,14 @@ function addLayers(map: MapLibre, data: FeatureCollection, dark: boolean): void 
 }
 
 export function MapView(props: Props) {
-  const { places, outside, ready, selectedId, position, origin, following, padding, fitKey } = props;
+  const { places, outside, ready, selectedId, position, origin, following, padding, fitKey, areaKey, showAll } = props;
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre>(null);
   const [styled, setStyled] = useState(0);
   const [broken, setBroken] = useState(false);
   const dark = useIsDark();
   const fitted = useRef<string>(undefined);
+  const fittedArea = useRef('');
   const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const select = useEffectEvent((id: string) => props.onSelect(id));
@@ -274,20 +279,41 @@ export function MapView(props: Props) {
     if (!visible || map.getZoom() < 12) map.easeTo({ center: target, zoom: Math.max(map.getZoom(), 14), animate });
   }, [selected, styled, animate]);
 
-  // Bring the results into view when the question changes
+  const fit = useEffectEvent((moving: boolean) => {
+    const points = [...places, ...(origin ? [origin] : [])];
+    if (points.length === 0) return;
+    const bounds = new LngLatBounds();
+    points.forEach(({ lon, lat }) => bounds.extend([lon, lat]));
+    mapRef.current?.fitBounds(bounds, { padding, maxZoom: 15, animate: moving, linear: true, absolutePadding: true });
+  });
+  const isAnyInView = useEffectEvent(() => {
+    const map = mapRef.current;
+    if (!map) return false;
+    const { clientWidth, clientHeight } = map.getContainer();
+    const { top = 0, bottom = 0, left = 0, right = 0 } = padding;
+    return places.some(({ lon, lat }) => {
+      const { x, y } = map.project([lon, lat]);
+      return x >= left && x <= clientWidth - right && y >= top && y <= clientHeight - bottom;
+    });
+  });
+
+  // A new area moves the view. Other filters leave it where the user put it, unless that shows nothing.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || fitted.current === fitKey) return;
     const first = fitted.current === undefined;
     fitted.current = fitKey;
+    const isNewArea = areaKey !== '' && areaKey !== fittedArea.current;
+    fittedArea.current = areaKey;
     // Opened without filters: the view of last time is the better start.
     if ((first && fitKey === '' && savedView()) || selectedId) return;
-    const points = [...places, ...(origin ? [origin] : [])];
-    if (points.length === 0) return;
-    const bounds = new LngLatBounds();
-    points.forEach(({ lon, lat }) => bounds.extend([lon, lat]));
-    map.fitBounds(bounds, { padding: currentPadding(), maxZoom: 15, animate: animate && !first, linear: true, absolutePadding: true });
-  }, [ready, fitKey, places, origin, selectedId, animate]);
+    if (!isNewArea && !(first && !savedView()) && isAnyInView()) return;
+    fit(animate && !first);
+  }, [ready, fitKey, areaKey, places, selectedId, animate]);
+
+  useEffect(() => {
+    if (showAll > 0) fit(animate);
+  }, [showAll, animate]);
 
   // Own position
   const { lat, lon } = position ?? {};

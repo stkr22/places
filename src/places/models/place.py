@@ -33,5 +33,8 @@ class Place(SQLModel, table=True):
     reservation_url: str = ""
     reservation_hint: str = ""
     google_place_id: str = ""
+    # As shared by the map apps. They open the very entry, where a search by name may find another one.
+    google_maps_url: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    apple_maps_url: str = Field(default="", sa_column_kwargs={"server_default": ""})
     created_at: datetime = Field(default_factory=utcnow, sa_column=Column(utc_datetime_type(), nullable=False))
     updated_at: datetime = Field(default_factory=utcnow, sa_column=Column(utc_datetime_type(), nullable=False))

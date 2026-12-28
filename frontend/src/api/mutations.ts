@@ -65,7 +65,7 @@ export const saveCategory = (id: string | undefined, input: CategoryInput) =>
 export const deleteCategory = (id: string) => write<void>('DELETE', `/api/v1/categories/${id}`);
 
 export const createCollection = (name: string) => write<{ id: string }>('POST', '/api/v1/collections', { name });
-export const updateCollection = (id: string, input: { name?: string; description?: string }) =>
+export const updateCollection = (id: string, input: { name?: string; description?: string; parent_id?: string | null }) =>
   write<void>('PATCH', `/api/v1/collections/${id}`, input);
 export async function deleteCollection(id: string): Promise<void> {
   await api<void>(`/api/v1/collections/${id}`, { method: 'DELETE' });

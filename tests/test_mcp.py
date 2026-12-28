@@ -165,6 +165,10 @@ async def test_collections(agent: Agent, add_place: AddPlace) -> None:
     await agent.call("save_collection", name="summer", new_name="Winter", place_ids=[b, a])
     (listed,) = await agent.call("list_collections")
     assert (listed["name"], [place["name"] for place in listed["places"]]) == ("Winter", ["B", "A"])
+    await agent.call("save_collection", name="Seasons")
+    assert (await agent.call("save_collection", name="Winter", parent="seasons"))["parent"] == "Seasons"
+    assert (await agent.call("save_collection", name="Winter", description="Cold"))["parent"] == "Seasons"
+    assert (await agent.call("save_collection", name="Winter", parent=""))["parent"] is None
     removed = await agent.call("save_collection", name="Winter", remove_place_ids=[b])
     assert [place["name"] for place in removed["places"]] == ["A"]
 

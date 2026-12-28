@@ -69,6 +69,11 @@ export function writeFilters(filters: Filters): URLSearchParams {
   return params;
 }
 
+/** Changes with the filters that say where to look, as opposed to what for. */
+export function areaKey({ collection, near, mode, minutes }: Filters): string {
+  return JSON.stringify(near ? [collection, near, mode, minutes] : collection ? [collection] : '').replace(/^""$/, '');
+}
+
 /** Query string for the API. `origin` is missing while the position is still unknown. */
 export function toApiParams(filters: Filters, origin: Point | undefined): string {
   const params = new URLSearchParams();

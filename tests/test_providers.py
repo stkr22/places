@@ -232,3 +232,36 @@ async def test_a_closed_place_is_flagged_and_stays(
 )
 def test_only_clear_differences_count(first: dict, second: dict, differ: bool):
     assert clearly_differ(first, second) is differ
+
+
+async def test_a_person_can_name_the_entry_in_osm(
+    worker: httpx.AsyncClient, client: httpx.AsyncClient, add_place: AddPlace
+):
+    place = await add_place(osm_id="https://www.openstreetmap.org/node/42?layers=N#map=19/1/1")
+    assert await due(worker) == [(place["name"], "node/42")]
+    await report(worker, place, external_id="node/42", values={"tags": ["thai"]})
+    path = f"/api/v1/places/{place['id']}"
+
+    # Saving other fields, or the same entry, changes nothing.
+    await client.patch(path, json={"notes": "x", "osm_id": "node/42"})
+    assert (await read(client, place))["provider_tags"] == ["thai"]
+    await client.patch(path, json={"osm_id": "way/7"})
+    assert (await read(client, place))["provider_tags"] == []
+    assert await due(worker) == [(place["name"], "way/7")]
+    await client.patch(path, json={"osm_id": ""})
+    assert await due(worker) == []
+
+
+async def test_links_to_map_apps_open_the_entry(client: httpx.AsyncClient, add_place: AddPlace):
+    google, apple = "https://maps.app.goo.gl/abc", "https://maps.apple.com/place?auid=1"
+    place = await add_place(google_maps_url=google, apple_maps_url=apple)
+    links = (await read(client, place))["links"]
+    assert (links["google"], links["apple"]) == (google, apple)
+    path = f"/api/v1/places/{place['id']}"
+    for wrong in (
+        {"google_maps_url": "https://google.com.evil.example/x"},
+        {"google_maps_url": apple},
+        {"apple_maps_url": google},
+        {"osm_id": "https://www.openstreetmap.org/#map=5/1/1"},
+    ):
+        assert (await client.patch(path, json=wrong)).status_code == 422, wrong

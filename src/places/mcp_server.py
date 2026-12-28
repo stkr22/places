@@ -243,6 +243,9 @@ def build_mcp() -> MCPServer:  # noqa: PLR0915 - a list of tools
         name: Annotated[str, Field(description="Name of an existing collection, or of the one to create.")],
         new_name: str | None = None,
         description: str | None = None,
+        parent: Annotated[
+            str | None, Field(description="Name of the collection to put it in, one level deep; empty takes it out.")
+        ] = None,
         add_place_ids: Annotated[list[uuid.UUID], Field(description="Places to append.")] = [],  # noqa: B006
         remove_place_ids: list[uuid.UUID] = [],  # noqa: B006
         place_ids: Annotated[
@@ -261,6 +264,11 @@ def build_mcp() -> MCPServer:  # noqa: PLR0915 - a list of tools
                 changes = {"name": new_name, "description": description}
                 update = CollectionUpdate.model_validate({k: v for k, v in changes.items() if v is not None})
                 await collections.store_changes(session, existing, update)
+            if parent is not None:
+                parent_id = next((c.id for c in catalog.collections if fold(c.name) == fold(parent)), None)
+                if parent and parent_id is None:
+                    raise InvalidRequestError(f'There is no collection "{parent}"')
+                await collections.store_changes(session, existing, CollectionUpdate(parent_id=parent_id))
             await collections.store_places(
                 session, existing, content=place_ids, add=add_place_ids, remove=remove_place_ids
             )
@@ -296,6 +304,7 @@ def _listing(catalog: Catalog, collection_id: uuid.UUID) -> CollectionListing:
         id=collection.id,
         name=collection.name,
         description=collection.description,
+        parent=collection.parent.name if collection.parent else None,
         places=[CollectionPlace(id=place.id, name=place.name) for place in collection.places],
     )
 

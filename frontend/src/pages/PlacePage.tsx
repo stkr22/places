@@ -122,10 +122,9 @@ export function PlacePage() {
           <div className="grid grid-cols-2 gap-2">
             <MapLink href={place.links.google} label="Google Maps" />
             <MapLink href={place.links.apple} label="Apple Maps" />
+            <DirectionsLink href={place.links.google_directions} app="Google Maps" />
+            <DirectionsLink href={place.links.apple_directions} app="Apple Maps" />
           </div>
-          <a href={place.links.apple_directions} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center underline underline-offset-4">
-            Directions in Apple Maps
-          </a>
         </section>
 
         <section>
@@ -197,6 +196,15 @@ function MapLink({ href, label }: { href: string; label: string }) {
     <a href={href} target="_blank" rel="noreferrer" className="btn-secondary">
       {label}
       <ExternalLink className="h-4 w-4 text-muted" />
+    </a>
+  );
+}
+
+function DirectionsLink({ href, app }: { href: string; app: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" aria-label={`Directions in ${app}`} className="btn-secondary">
+      Directions
+      <Navigation className="h-4 w-4 text-muted" />
     </a>
   );
 }

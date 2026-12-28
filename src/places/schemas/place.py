@@ -1,8 +1,11 @@
 """Schemas for places."""
 
+import re
 import uuid
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Annotated
+from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
 from pydantic import AfterValidator, BaseModel, Field
@@ -33,6 +36,33 @@ def _known_timezone(value: str) -> str:
 Timezone = Annotated[str, AfterValidator(_known_timezone)]
 
 
+_GOOGLE_HOST = re.compile(r"(maps\.app\.goo\.gl|goo\.gl|g\.co|((www|maps)\.)?google\.[a-z]{2,3}(\.[a-z]{2})?)")
+_APPLE_HOST = re.compile(r"maps\.apple(\.com)?")
+_OSM_ID = re.compile(r"(?:https?://(?:www\.)?(?:openstreetmap|osm)\.org/)?(node|way|relation)/(\d{1,19})(?:[/?#].*)?")
+
+
+def _on(host: re.Pattern[str], app: str) -> Callable[[str], str]:
+    def check(value: str) -> str:
+        if value and not host.fullmatch(urlsplit(value).hostname or ""):
+            raise ValueError(f"must be a link from {app}")
+        return value
+
+    return check
+
+
+def _osm_id(value: str) -> str:
+    value = value.strip()
+    match = _OSM_ID.fullmatch(value)
+    if value and not match:
+        raise ValueError("must be a link such as https://www.openstreetmap.org/node/123")
+    return f"{match[1]}/{match[2]}" if match else ""
+
+
+GoogleMapsUrl = Annotated[WebAddress, AfterValidator(_on(_GOOGLE_HOST, "Google Maps"))]
+AppleMapsUrl = Annotated[WebAddress, AfterValidator(_on(_APPLE_HOST, "Apple Maps"))]
+OsmId = Annotated[str, Field(max_length=500), AfterValidator(_osm_id)]
+
+
 class PlaceFields(Schema):
     """What can be set on a place, apart from its category; fields left out stay."""
 
@@ -51,6 +81,9 @@ class PlaceFields(Schema):
     reservation_url: WebAddress = ""
     reservation_hint: ShortText = ""
     google_place_id: Annotated[str, Field(max_length=300, pattern=r"^[\w-]*$")] = ""
+    google_maps_url: GoogleMapsUrl = ""
+    apple_maps_url: AppleMapsUrl = ""
+    osm_id: OsmId = Field(default="", description="The entry in OpenStreetMap, as link or id. Empty: found by itself.")
 
 
 class PlaceUpdate(PlaceFields):
@@ -128,6 +161,8 @@ class PlaceRead(PlaceSummary):
     reservation_url: str
     reservation_hint: str
     google_place_id: str
+    google_maps_url: str
+    apple_maps_url: str
     created_at: datetime
     visits: list[VisitRead]
     photos: list[PhotoRead]

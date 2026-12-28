@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bike, Car, Footprints, LocateFixed, MapPinned, TrainFront } from 'lucide-react';
 
 import { categoriesQuery, collectionsQuery, tagsQuery } from '../api/queries';
+import { inTreeOrder } from '../lib/collections';
 import { MAX_MINUTES, MODE_LABELS, MODES } from '../lib/filters';
 import type { Filters, Mode } from '../lib/filters';
 import { GEOLOCATION_HELP, startGeolocation, useGeolocation } from '../lib/geolocation';
@@ -89,7 +90,7 @@ export function FilterDialog({ filters, onApply, onClose }: Props) {
         )}
         {collections.length > 0 && (
           <Group label="Collection">
-            {collections.map(({ id, name }) => (
+            {inTreeOrder(collections).map(({ id, name }) => (
               <button
                 key={id}
                 type="button"
