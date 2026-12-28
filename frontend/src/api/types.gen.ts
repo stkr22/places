@@ -1472,6 +1472,8 @@ export interface components {
             /** Display Name */
             display_name: string;
             map_start: components["schemas"]["MapStart"];
+            /** Travel Times */
+            travel_times: boolean;
         };
         /**
          * OpenRange
@@ -2037,6 +2039,12 @@ export interface components {
             within_radius?: boolean | null;
             /** Within Minutes */
             within_minutes?: boolean | null;
+            /**
+             * Time Unknown
+             * @description Could be within max_minutes, but no route was calculated.
+             * @default false
+             */
+            time_unknown: boolean;
         };
         /**
          * PlaceSummary
@@ -2385,10 +2393,16 @@ export interface components {
             origin?: components["schemas"]["OriginUsed"] | null;
             /**
              * Unknown Hours
-             * @description How many more would match if include_unknown_hours were set; only roughly with max_minutes.
+             * @description How many more would match if include_unknown_hours were set. With max_minutes, only those known to be in reach.
              * @default 0
              */
             unknown_hours: number;
+            /**
+             * Travel Unavailable
+             * @description No travel time could be calculated at all.
+             * @default false
+             */
+            travel_unavailable: boolean;
             /**
              * Notes
              * @default []
@@ -2438,18 +2452,8 @@ export interface components {
             /** Minutes */
             minutes: number;
             /**
-             * Basis
-             * @enum {string}
-             */
-            basis: "fresh" | "nearby_search" | "straight_line";
-            /**
-             * Rough
-             * @description Only estimated from the distance.
-             */
-            rough: boolean;
-            /**
              * Borderline
-             * @description Slightly over the limit, but within the error of the estimate.
+             * @description Slightly over the limit, but within the error of a reused search.
              */
             borderline: boolean;
         };

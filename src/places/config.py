@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     DEFAULT_TIMEZONE: str = "Europe/Berlin"
 
     # MCP endpoint of travel-time-mcp, e.g. http://travel-time-mcp:8000/mcp. Empty means
-    # that "nearby" only gives rough times estimated from the distance.
+    # that "nearby" only offers a radius.
     TRAVEL_TIME_URL: str = ""
     TRAVEL_TIME_TOKEN: SecretStr = SecretStr("")
     # The first public transport search from a new spot needs four requests in a row there.

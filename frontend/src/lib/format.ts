@@ -48,7 +48,7 @@ export function formatRating(value: number): string {
 }
 
 export function formatTravel(travel: TravelInfo): string {
-  return `${travel.rough ? '~' : ''}${travel.minutes} min`;
+  return `${travel.minutes} min`;
 }
 
 export function plural(count: number, one: string, many = `${one}s`): string {

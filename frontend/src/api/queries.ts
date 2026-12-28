@@ -25,7 +25,7 @@ export const meQuery = queryOptions({
   queryFn: () => api<MeRead>('/auth/me'),
 });
 
-/** `routed: false` answers at once with estimated travel times. */
+/** `routed: false` answers at once, without travel times. */
 export const searchQuery = (params: string, routed: boolean) =>
   queryOptions({
     queryKey: ['places', 'search', params, routed] as const,

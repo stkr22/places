@@ -25,6 +25,8 @@ class MeRead(SQLModel):
     email: str
     display_name: str
     map_start: MapStart
+    # Whether a travel-time server is set up.
+    travel_times: bool
 
 
 class AuthSessionRead(SQLModel):

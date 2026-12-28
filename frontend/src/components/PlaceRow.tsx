@@ -58,20 +58,15 @@ export function PlaceRow({ place, distance, search, current }: Props) {
       <span className="flex shrink-0 flex-col items-end gap-1 text-right">
         <RatingPlate average={place.rating_average} visited={place.visit_count > 0} />
         {place.travel ? (
-          <span className={`font-semibold tabular-nums ${place.travel.borderline ? 'text-warn' : ''}`} title={travelTitle(place)}>
+          <span className={`font-semibold tabular-nums ${place.travel.borderline ? 'text-warn' : ''}`} title={place.travel.borderline ? 'Slightly over your limit, but the times are only exact to some minutes' : undefined}>
             {formatTravel(place.travel)}
           </span>
         ) : (
           metres !== undefined && metres !== null && <span className="text-[0.95rem] tabular-nums text-muted">{formatDistance(metres)}</span>
         )}
+        {place.time_unknown && <span className="text-sm text-muted">time unknown</span>}
         {place.travel?.borderline && <span className="text-sm text-warn">just over</span>}
       </span>
     </Link>
   );
-}
-
-function travelTitle({ travel }: PlaceResult): string | undefined {
-  if (travel?.rough) return 'Rough guess from the distance';
-  if (travel?.borderline) return 'Slightly over your limit, but within the error of the estimate';
-  return undefined;
 }

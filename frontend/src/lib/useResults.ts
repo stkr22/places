@@ -15,9 +15,9 @@ interface Results {
   outside: PlaceResult[];
   origin?: Point;
   isError: boolean;
-  /** The answer belongs to the current filters, even if its times are still rough. */
+  /** The answer belongs to the current filters, even if its travel times are still missing. */
   isCurrent: boolean;
-  /** Rough times are shown while the routed ones are on their way. */
+  /** The travel times are on their way. Until then, the places are all those that could be in reach. */
   isRouting: boolean;
   /** "Nearby" can't start before the browser knows the position. */
   isLocating: boolean;
@@ -39,19 +39,19 @@ export function useResults(filters: Filters): Results {
   const hasTravel = !!origin && filters.mode !== 'radius';
 
   const routed = useQuery(searchQuery(params, true));
-  const rough = useQuery({ ...searchQuery(params, false), enabled: hasTravel });
+  const instant = useQuery({ ...searchQuery(params, false), enabled: hasTravel });
 
-  const roughReady = hasTravel && rough.data && !rough.isPlaceholderData;
+  const instantReady = hasTravel && instant.data && !instant.isPlaceholderData;
   const routedReady = routed.data && !routed.isPlaceholderData;
-  const data = routedReady ? routed.data : roughReady ? rough.data : routed.data;
+  const data = routedReady ? routed.data : instantReady ? instant.data : routed.data;
   return {
     data,
     places: (noOrigin ? undefined : data?.results) ?? NONE,
     outside: (noOrigin ? data?.results : data?.outside) ?? NONE,
     origin,
     isError: routed.isError && !data,
-    isCurrent: !!(routedReady || roughReady),
-    isRouting: !!roughReady && !routedReady && routed.isFetching,
+    isCurrent: !!(routedReady || instantReady),
+    isRouting: !!instantReady && !routedReady && routed.isFetching,
     isLocating,
     isLost,
     retry: () => void routed.refetch(),

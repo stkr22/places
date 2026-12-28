@@ -1,9 +1,9 @@
-"""Travel times from the travel-time MCP server, or estimates if it doesn't answer."""
+"""Travel times from the travel-time MCP server. Without an answer from it they are unknown, never guessed."""
 
 import asyncio
 import logging
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import batched
@@ -25,13 +25,19 @@ Point = tuple[float, float]
 
 _BATCH_SIZE = 500
 _KMH_TO_M_PER_MINUTE = 1000 / 60
-# The same assumptions as the travel-time server makes for its own estimates.
-_WALK_DETOUR = 1.3
-_WALK_M_PER_MINUTE = 80
-_SPEED_KMH = {"transit": 12, "bike": 12, "car": 25}
+# Straight-line speeds that hardly anyone beats: even fast trains average less from station to station. They only decide
+# which places are worth asking about, and never say how long it takes.
+_TOP_SPEED_KMH = {"walk": 8, "bike": 40, "car": 150, "transit": 200}
 
-ROUGH_NOTE = "Travel times are rough guesses from the distance, because routing is not available right now."
-CAR_NOTE = "Car times ignore traffic and parking: treat them as a minimum."
+UNAVAILABLE_NOTE = (
+    "Travel times are not available right now, so nothing is known to be within the limit. "
+    "These are the matches that could be, closest first: give their distance, never a time."
+)
+UNKNOWN_NOTE = "Where time_is says unknown, no route could be calculated: give the distance, never a time."
+
+
+# How the server marks times that it only guessed from the distance.
+_GUESSED = "straight_line"
 
 
 class _Time(BaseModel):
@@ -50,27 +56,25 @@ class _Answer(BaseModel):
 
 @dataclass
 class TravelAnswer:
-    """Travel times by place id. Places that are missing are out of reach within the limit."""
+    """Travel times by place id. Places that are in neither field are out of reach within the limit."""
 
     times: dict[uuid.UUID, TravelInfo] = field(default_factory=dict)
+    # Could be within the limit.
+    unknown: set[uuid.UUID] = field(default_factory=set)
+    # Nothing could be calculated at all.
+    unavailable: bool = False
     notes: list[str] = field(default_factory=list)
     attribution: str | None = None
 
 
-def estimate(origin: Point, mode: str, max_minutes: int, destinations: Mapping[uuid.UUID, Point]) -> TravelAnswer:
-    """Guess the times from the straight-line distance."""
-    answer = TravelAnswer(notes=[CAR_NOTE] if mode == "car" else [])
-    for place_id, point in destinations.items():
-        distance = distance_m(*origin, *point)
-        walk = distance * _WALK_DETOUR / _WALK_M_PER_MINUTE
-        minutes = walk if mode == "walk" else distance / (_SPEED_KMH[mode] * _KMH_TO_M_PER_MINUTE)
-        if mode == "transit":
-            minutes = min(minutes, walk)
-        if round(minutes) <= max_minutes:
-            answer.times[place_id] = TravelInfo(
-                minutes=round(minutes), basis="straight_line", rough=True, borderline=False
-            )
-    return answer
+def possible(origin: Point, mode: str, max_minutes: int, destinations: Mapping[uuid.UUID, Point]) -> set[uuid.UUID]:
+    """Return the places that are not too far away at any speed. Another continent needs no routing."""
+    reach = max_minutes * _TOP_SPEED_KMH[mode] * _KMH_TO_M_PER_MINUTE
+    return {place_id for place_id, point in destinations.items() if distance_m(*origin, *point) <= reach}
+
+
+def _unavailable(places: Iterable[uuid.UUID]) -> TravelAnswer:
+    return TravelAnswer(unknown=set(places), unavailable=True, notes=[UNAVAILABLE_NOTE])
 
 
 class TravelClient:
@@ -84,7 +88,9 @@ class TravelClient:
         destinations: Mapping[uuid.UUID, Point],
         departure: datetime | None = None,
     ) -> TravelAnswer:
-        """Return the places within the limit; estimates them if the server fails or is not configured."""
+        """Return the places within the limit, and those where that is unknown."""
+        close = possible(origin, mode, max_minutes, destinations)
+        destinations = {place_id: point for place_id, point in destinations.items() if place_id in close}
         if not destinations:
             return TravelAnswer()
         settings = get_settings()
@@ -95,9 +101,7 @@ class TravelClient:
             except Exception as error:
                 metrics.DEPENDENCY_FAILURES.labels("travel-time").inc()
                 logger.warning("Travel-time server failed: %r", error)
-        answer = estimate(origin, mode, max_minutes, destinations)
-        answer.notes.insert(0, ROUGH_NOTE)
-        return answer
+        return _unavailable(destinations)
 
     async def _ask(
         self,
@@ -121,17 +125,21 @@ class TravelClient:
             combined.times |= {
                 time.id: TravelInfo(
                     minutes=time.minutes,
-                    basis=time.basis,
-                    rough=time.basis == "straight_line",
                     borderline=time.borderline,
                 )
                 for time in answer.results
-                if time.id in destinations
+                if time.id in destinations and time.basis != _GUESSED
             }
-            unknown = {place_id: destinations[place_id] for place_id in answer.unknown if place_id in destinations}
-            combined.times |= estimate(origin, mode, max_minutes, unknown).times
-            combined.notes = list(dict.fromkeys([*combined.notes, *answer.notes]))
+            guessed = {time.id for time in answer.results if time.basis == _GUESSED}
+            combined.unknown |= guessed.union(answer.unknown) & destinations.keys()
+            # Those about its guesses don't apply here.
+            notes = (note for note in answer.notes if _GUESSED not in note)
+            combined.notes = list(dict.fromkeys([*combined.notes, *notes]))
             combined.attribution = answer.attribution or combined.attribution
+        if combined.unknown == destinations.keys():
+            return _unavailable(destinations)
+        if combined.unknown:
+            combined.notes.append(UNKNOWN_NOTE)
         return combined
 
     async def _call(self, tool: str, arguments: dict[str, Any]) -> object:

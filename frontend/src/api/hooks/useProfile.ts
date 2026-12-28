@@ -10,3 +10,8 @@ export function useMe() {
 export function useMapStart() {
   return useSuspenseQuery(meQuery).data.map_start;
 }
+
+/** Without a travel-time server, "nearby" only knows distances. */
+export function useHasTravelTimes() {
+  return useSuspenseQuery(meQuery).data.travel_times;
+}

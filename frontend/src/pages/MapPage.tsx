@@ -103,7 +103,8 @@ export function MapPage() {
         <MapView
           places={results.places}
           outside={results.outside}
-          ready={results.isCurrent && !results.isLocating}
+          // Before the travel times are there, the places reach much further than the answer will.
+          ready={results.isCurrent && !results.isLocating && !results.isRouting}
           selectedId={placeId}
           position={geolocation.position}
           origin={typeof filters.near === 'object' ? filters.near : undefined}
