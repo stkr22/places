@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "places"
-version = "0.2.0"
+version = "0.3.0"
 description = "A self-hosted places app."
 authors = [
     { name = "stkr22", email = "98834911+stkr22@users.noreply.github.com" }
