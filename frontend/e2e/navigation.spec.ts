@@ -20,3 +20,19 @@ test('unknown pages and places explain themselves', async ({ page }) => {
   await page.getByRole('link', { name: 'All places' }).click();
   await expect(page.getByRole('region', { name: 'Map' })).toBeVisible();
 });
+
+test('the app can be installed', async ({ page, request, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium tells what it makes of the manifest.');
+  await page.goto('/');
+  const session = await page.context().newCDPSession(page);
+  const { errors, data } = await session.send('Page.getAppManifest');
+  expect(errors).toEqual([]);
+  const manifest = JSON.parse(data ?? '{}') as { display: string; icons: { src: string; type: string }[] };
+  expect(manifest.display).toBe('standalone');
+  for (const icon of [...manifest.icons, { src: '/icon-180.png', type: 'image/png' }]) {
+    // A missing file would answer with the app's page, so the status alone proves nothing.
+    expect((await request.get(icon.src)).headers()['content-type'], icon.src).toContain(icon.type);
+  }
+  const { installabilityErrors } = await session.send('Page.getInstallabilityErrors');
+  expect(installabilityErrors.map((error) => error.errorId).filter((id) => id !== 'in-incognito')).toEqual([]);
+});
