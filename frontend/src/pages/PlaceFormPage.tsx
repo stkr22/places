@@ -4,9 +4,10 @@ import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ChevronDown, LoaderCircle, LocateFixed, MapPinned, Search } from 'lucide-react';
 
+import { useMapStart } from '../api/hooks/useProfile';
 import { deletePlace, savePlace } from '../api/mutations';
 import { categoriesQuery, lookupQuery, placeQuery, similarQuery, tagsQuery } from '../api/queries';
-import type { Candidate, OpeningHours, PlaceRead } from '../api/types';
+import type { Candidate, MapStart, OpeningHours, PlaceRead } from '../api/types';
 import { LocationPicker } from '../components/map/LocationPicker';
 import { PanelHeader, useGoBack } from '../components/PanelHeader';
 import { useToast } from '../components/Toast';
@@ -43,6 +44,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
   const { data: tags = [] } = useQuery(tagsQuery);
 
   const [point, setPoint] = useState<Point | undefined>(place && { lat: place.lat, lon: place.lon });
+  const [zoom, setZoom] = useState<number>();
   const [fields, setFields] = useState({
     name: place?.name ?? '',
     address: place?.address ?? '',
@@ -116,7 +118,10 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
         <WhereInput
           point={point}
           autoFocus={!place}
-          onPoint={(next) => setPoint(next)}
+          onPoint={(next, nextZoom) => {
+            setPoint(next);
+            setZoom(nextZoom);
+          }}
           onCandidate={(candidate) => {
             setPoint({ lat: candidate.lat, lon: candidate.lon });
             // An address has no name of its own, and what was typed already stays.
@@ -124,7 +129,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
             set({ address: candidate.address, timezone: candidate.timezone, name: fields.name || (isAddress ? '' : candidate.name) });
           }}
         />
-        {point && <LocationPicker value={point} category={category} onChange={setPoint} />}
+        {point && <LocationPicker value={point} zoom={zoom} category={category} onChange={setPoint} />}
         {tried && !point && (
           <p role="alert" className="-mt-3 text-danger">
             Choose where the place is.
@@ -227,7 +232,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
 interface WhereProps {
   point?: Point;
   autoFocus: boolean;
-  onPoint: (point: Point) => void;
+  onPoint: (point: Point, zoom?: number) => void;
   onCandidate: (candidate: Candidate) => void;
 }
 
@@ -238,6 +243,7 @@ function WhereInput({ point, autoFocus, onPoint, onCandidate }: WhereProps) {
   const [asked, setAsked] = useState<{ point?: Point }>();
   const wantsPosition = asked !== undefined;
   const { position, status } = useGeolocation();
+  const mapStart = useMapStart();
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 350);
     return () => clearTimeout(timer);
@@ -322,7 +328,14 @@ function WhereInput({ point, autoFocus, onPoint, onCandidate }: WhereProps) {
           Where I am
         </button>
         {!point && (
-          <button type="button" className="chip" onClick={() => onPoint(lastMapCenter())}>
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              const { lat, lon, zoom }: MapStart | (Point & { zoom?: number }) = lastMapCenter() ?? mapStart;
+              onPoint({ lat, lon }, zoom);
+            }}
+          >
             <MapPinned className="h-4 w-4" />
             Set the pin on a map
           </button>
@@ -338,14 +351,14 @@ function WhereInput({ point, autoFocus, onPoint, onCandidate }: WhereProps) {
 }
 
 /** The picker starts where the main map was, which is likely close to the place. */
-function lastMapCenter(): Point {
+function lastMapCenter(): (Point & { zoom?: number }) | undefined {
   try {
     const { center } = JSON.parse(localStorage.getItem('places.map-view') ?? '') as { center: [number, number] };
     if (center.every(Number.isFinite)) return { lat: center[1], lon: center[0] };
   } catch {
     // Nothing stored.
   }
-  return { lat: 50, lon: 10 };
+  return undefined;
 }
 
 function HoursInput({ hours, wrongDays, onChange }: { hours: HoursText; wrongDays: Weekday[]; onChange: (hours: HoursText) => void }) {

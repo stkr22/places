@@ -102,3 +102,20 @@ test('deleting asks first', async ({ page, api, tag }) => {
   await expect(page.getByText('Place deleted')).toBeVisible();
   expect((await page.request.get(`/api/v1/places/${id}`)).status()).toBe(404);
 });
+
+test('setting the pin starts with an overview when no map was seen yet', async ({ page }) => {
+  await page.goto('/places/new');
+  await page.evaluate(() => localStorage.removeItem('places.map-view'));
+  await page.getByRole('button', { name: 'Set the pin on a map' }).click();
+  await expect(page.getByRole('region', { name: /Location of the place/ })).toBeVisible();
+  await page.getByLabel('Name', { exact: true }).fill('Somewhere');
+  await page.getByRole('button', { name: 'Hike' }).click();
+  await page.route('**/api/v1/places', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 503, json: { detail: 'down' } }) : route.fallback(),
+  );
+  const saved = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/v1/places'));
+  await page.getByRole('button', { name: 'Add place' }).click();
+  const body = (await saved).postDataJSON() as Record<string, unknown>;
+  expect(body).toMatchObject({ lat: 50, lon: 10 });
+  expect(body).not.toHaveProperty('zoom');
+});

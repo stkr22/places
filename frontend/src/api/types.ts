@@ -5,7 +5,8 @@ import type { components } from './types.gen';
 
 type Schemas = components['schemas'];
 
-export type UserRead = Schemas['UserRead'];
+export type MapStart = Schemas['MapStart'];
+export type MeRead = Schemas['MeRead'];
 export type AuthSessionRead = Schemas['AuthSessionRead'];
 export type PlaceSummary = Schemas['PlaceSummary'];
 export type PlaceResult = Schemas['PlaceResult'];

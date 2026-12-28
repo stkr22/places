@@ -19,6 +19,20 @@ class UserRead(SQLModel):
     created_at: datetime
 
 
+class MapStart(SQLModel):
+    """What the map shows until there are places or an earlier view."""
+
+    lat: float
+    lon: float
+    zoom: float
+
+
+class MeRead(UserRead):
+    """The current user, with the settings the web app needs before its first page."""
+
+    map_start: MapStart
+
+
 class AuthSessionRead(SQLModel):
     """A signed-in browser or an API token."""
 

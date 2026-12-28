@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     # backup, as the database.
     PHOTO_DIR: str = "./photos"
 
+    # What the map shows until there are places or an earlier view: all of Europe by default.
+    MAP_START_LAT: float = Field(default=50, ge=-90, le=90)
+    MAP_START_LON: float = Field(default=10, ge=-180, le=180)
+    MAP_START_ZOOM: float = Field(default=4, ge=0, le=20)
+
     # Own rating from which a place counts as "liked".
     LIKED_THRESHOLD: int = Field(default=4, ge=1, le=5)
     # For places whose address lookup gave no time zone, and for times without an offset.

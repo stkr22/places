@@ -36,7 +36,8 @@ copy, without the photo files.
 | `SESSION_SECRET_KEY` | **secret**, `openssl rand -hex 32`. Changing it signs everyone out and invalidates all API tokens |
 | `TRAVEL_TIME_URL` | `http://<service>.<namespace>.svc:<port>/mcp` of travel-time-mcp. Without it, travel times are rough guesses |
 | `TRAVEL_TIME_TOKEN` | **secret**, the bearer token of travel-time-mcp |
-| `GEOCODER_CONTACT` | a URL or an email address. Transitous asks for a contact in its usage policy; the app sends none until this is set |
+| `GEOCODER_CONTACT` | a URL or an email address. The app looks up addresses at Transitous itself, because travel-time-mcp only takes coordinates. The usage policy asks for a contact; none is sent until this is set |
+| `MAP_START_LAT`, `MAP_START_LON`, `MAP_START_ZOOM` | optional: what the map shows before there are any places, such as the home city with zoom 11. Default: all of Europe |
 
 `PHOTO_DIR` and `STATIC_DIR` are set in the image. Leave `DEV_AUTH_BYPASS` unset. All other settings have defaults, see
 `src/places/config.py`.

@@ -1046,6 +1046,39 @@ export interface components {
             apple_directions: string;
         };
         /**
+         * MapStart
+         * @description What the map shows until there are places or an earlier view.
+         */
+        MapStart: {
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Zoom */
+            zoom: number;
+        };
+        /**
+         * MeRead
+         * @description The current user, with the settings the web app needs before its first page.
+         */
+        MeRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            map_start: components["schemas"]["MapStart"];
+        };
+        /**
          * OpenRange
          * @description One stretch of opening hours. A close that is not after the open means the next day.
          */
@@ -1683,26 +1716,6 @@ export interface components {
              */
             borderline: boolean;
         };
-        /**
-         * UserRead
-         * @description Public profile of the current user.
-         */
-        UserRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Email */
-            email: string;
-            /** Display Name */
-            display_name: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1937,7 +1950,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserRead"];
+                    "application/json": components["schemas"]["MeRead"];
                 };
             };
         };

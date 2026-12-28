@@ -5,6 +5,7 @@ import { LngLatBounds, Marker } from 'maplibre-gl';
 import type { Feature, FeatureCollection } from 'geojson';
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre, PaddingOptions } from 'maplibre-gl';
 
+import { useMapStart } from '../../api/hooks/useProfile';
 import type { PlaceResult } from '../../api/types';
 import type { Point } from '../../lib/geolocation';
 import { useIsDark } from '../../lib/useMediaQuery';
@@ -13,7 +14,6 @@ import { pinId, pinImage, PIN_RATIO } from './pins';
 import { loadStyle } from './style';
 
 const VIEW_KEY = 'places.map-view';
-const EUROPE = { center: [10, 50] as [number, number], zoom: 4 };
 const FONT = ['Noto Sans Regular'];
 const IS_PIN: ExpressionSpecification = ['!', ['has', 'point_count']];
 
@@ -166,10 +166,12 @@ export function MapView(props: Props) {
   });
   const isPicking = useEffectEvent(() => !!props.onPick);
   const currentPadding = useEffectEvent(() => padding);
+  const start = useMapStart();
+  const firstView = useEffectEvent(() => savedView() ?? { center: [start.lon, start.lat] as [number, number], zoom: start.zoom });
 
   useEffect(() => {
     if (!container.current) return;
-    const map = createMap({ container: container.current, ...(savedView() ?? EUROPE) });
+    const map = createMap({ container: container.current, ...firstView() });
     if (!map) {
       setBroken(true);
       return;

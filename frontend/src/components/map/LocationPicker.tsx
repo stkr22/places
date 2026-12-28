@@ -13,23 +13,25 @@ import { loadStyle } from './style';
 
 interface Props {
   value: Point;
+  /** How close to start; a value that is only a rough guess needs an overview. */
+  zoom?: number;
   category?: CategoryRef;
   onChange: (point: Point) => void;
 }
 
-export function LocationPicker({ value, category, onChange }: Props) {
+export function LocationPicker({ value, zoom = 16, category, onChange }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre>(null);
   const [broken, setBroken] = useState(false);
   const dark = useIsDark();
-  const initial = useEffectEvent(() => value);
+  const initial = useEffectEvent(() => ({ ...value, zoom }));
   const change = useEffectEvent((point: Point) => onChange(point));
 
   useEffect(() => {
     if (!container.current) return;
-    const { lat, lon } = initial();
+    const { lat, lon, zoom } = initial();
     // Scrolling the form must not zoom the map.
-    const map = createMap({ container: container.current, center: [lon, lat], zoom: 16, scrollZoom: false });
+    const map = createMap({ container: container.current, center: [lon, lat], zoom, scrollZoom: false });
     if (!map) {
       setBroken(true);
       return;

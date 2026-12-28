@@ -10,16 +10,16 @@ import type {
   CategoryRead,
   CollectionRead,
   CollectionSummary,
+  MeRead,
   PlaceRead,
   SearchResponse,
   SimilarPlace,
   TagRead,
-  UserRead,
 } from './types';
 
 export const meQuery = queryOptions({
   queryKey: ['me'] as const,
-  queryFn: () => api<UserRead>('/auth/me'),
+  queryFn: () => api<MeRead>('/auth/me'),
 });
 
 /** `routed: false` answers at once with estimated travel times. */

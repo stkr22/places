@@ -25,7 +25,7 @@ from places.auth.session import (
 )
 from places.config import get_settings
 from places.models import AuthKind, User
-from places.schemas import ApiTokenCreate, ApiTokenRead, AuthSessionRead, UserRead
+from places.schemas import ApiTokenCreate, ApiTokenRead, AuthSessionRead, MapStart, MeRead
 
 logger = logging.getLogger(__name__)
 
@@ -172,10 +172,10 @@ async def logout(request: Request, session: SessionDep) -> RedirectResponse:
     return response
 
 
-@router.get("/me", response_model=UserRead)
+@router.get("/me")
 async def read_me(
     request: Request, response: Response, current_user: CurrentUser, current: CurrentAuth, session: SessionDep
-) -> User:
+) -> MeRead:
     """Return the current user's profile and keep a browser in use signed in.
 
     The web app calls this on every load. Renewing in the auth dependency instead
@@ -185,7 +185,9 @@ async def read_me(
         max_age_seconds = await store.renew(session, current)
         if max_age_seconds is not None:
             _set_session_cookie(response, request.cookies[SESSION_COOKIE_NAME], max_age_seconds)
-    return current_user
+    settings = get_settings()
+    map_start = MapStart(lat=settings.MAP_START_LAT, lon=settings.MAP_START_LON, zoom=settings.MAP_START_ZOOM)
+    return MeRead(**current_user.model_dump(), map_start=map_start)
 
 
 @router.get("/sessions", response_model=list[AuthSessionRead])
