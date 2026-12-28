@@ -152,7 +152,7 @@ test('nearby without a position lists nothing as in reach', async ({ page, api, 
 
 test('going back finds the list where it was, and forms start at the top', async ({ page, api, tag }) => {
   for (let i = 10; i < 30; i++) await api.place({ name: `Row${i} ${tag}`, notes: 'x\n'.repeat(60) });
-  await page.goto(`/?q=${tag}&sort=name`);
+  await page.goto(`/?q=${tag}`);
   const target = page.getByRole('link', { name: new RegExp(`Row25 ${tag}`) });
   await target.scrollIntoViewIfNeeded();
   await target.click();
@@ -200,4 +200,148 @@ test('Enter in a dish does not save the visit', async ({ page, api, tag }) => {
   await page.getByLabel('Dish', { exact: true }).press('Enter');
   await expect(page.getByLabel('Dish', { exact: true })).toHaveValue('Vitello');
   expect((await api.get<{ visit_count: number }>(`/places/${id}`)).visit_count).toBe(0);
+});
+
+test('slow typing loses no letters', async ({ page }) => {
+  await page.goto('/');
+  const field = page.getByLabel('Search your places');
+  // Each key lands about when the one before it has reached the URL.
+  for (const [index, letter] of [...'abcdefghijkl'].entries()) {
+    await field.press(letter);
+    await page.waitForTimeout(244 + index * 2);
+  }
+  await expect(field).toHaveValue('abcdefghijkl');
+  await expect(page).toHaveURL(/q=abcdefghijkl/);
+});
+
+test('saving without a connection says so and keeps the form', async ({ page, api, tag, context }) => {
+  const { id } = await api.place({ name: `Tunnel ${tag}` });
+  await page.goto(`/places/${id}/visits/new`);
+  await page.getByLabel('Notes').fill('Still here');
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Save visit' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Save visit' }).click();
+  await expect(page.getByText('Still here')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 visit' })).toBeVisible();
+});
+
+test('photos that fail after leaving are not lost silently', async ({ page, api, tag }) => {
+  const { id } = await api.place({ name: `Left ${tag}` });
+  await page.goto(`/?q=${tag}`);
+  await page.getByRole('link', { name: new RegExp(`Left ${tag}`) }).click();
+  await page.getByRole('link', { name: 'Log visit' }).click();
+  await expect(page.getByText('How was it?')).toBeVisible();
+  await page.locator('input[type=file][multiple]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: await picture(page, 'red') });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/places/${id}/photos`, async (route) => {
+    await held;
+    await route.abort();
+  });
+  await page.getByRole('button', { name: 'Save visit' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
+  release();
+  await expect(page.getByText('1 photo couldn’t be uploaded')).toBeVisible();
+});
+
+test('a question over a dialog keeps keys and Escape to itself', async ({ page, api, tag }) => {
+  const { id } = await api.place({ name: `Nested ${tag}` });
+  await page.goto(`/places/${id}`);
+  const files = [];
+  for (const color of ['red', 'green']) files.push({ name: `${color}.png`, mimeType: 'image/png', buffer: await picture(page, color) });
+  await page.locator('input[type=file][multiple]').setInputFiles(files);
+  const strip = page.getByRole('button', { name: 'Open photo' });
+  await expect(strip).toHaveCount(2);
+  await strip.first().click();
+  const viewer = page.getByRole('dialog', { name: 'Photos' });
+  await viewer.getByRole('button', { name: 'Delete photo' }).click();
+  const question = page.getByRole('dialog', { name: 'Delete this photo?' });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(500);
+  await expect(viewer.getByText('1 of 2')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await expect(viewer).toBeVisible();
+  // The focus returns to where it came from.
+  await expect(viewer.getByRole('button', { name: 'Delete photo' })).toBeFocused();
+});
+
+test('an error over a dialog can be dismissed without closing it', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Add a category' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill('Museum');
+  await dialog.getByRole('button', { name: 'Add category' }).click();
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page.getByRole('button', { name: 'Dismiss' })).toBeHidden();
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Museum');
+  // Selecting text and letting go outside is no click on the backdrop either.
+  const box = (await dialog.getByLabel('Name', { exact: true }).boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 5, 5);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+});
+
+test('an incomplete form leads to what is missing', async ({ page }) => {
+  await page.goto('/places/new');
+  await page.getByText('Address, contact and opening hours').click();
+  await page.getByLabel('Exceptions').scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Add place' }).click();
+  await expect(page.getByText('Choose where the place is.')).toBeInViewport();
+});
+
+test('a collection created late does not pull anyone back', async ({ page, tag }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/collections', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue();
+  });
+  await page.goto('/collections');
+  await page.getByLabel('Name of the new collection').fill(`Late ${tag}`);
+  await page.getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+  const created = page.waitForResponse((response) => response.request().method() === 'POST');
+  release();
+  await created;
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/settings$/);
+});
+
+test('the map survives a change of the motion setting', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('map')).toHaveAttribute('data-styled', 'true');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Liked' }).click();
+  await expect(page.getByTestId('map')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a half-open sheet scrolls to its last entry', async ({ page, api, tag, isMobile }) => {
+  test.skip(!isMobile, 'The sheet only exists on phones');
+  for (let i = 10; i < 22; i++) await api.place({ name: `End${i} ${tag}` });
+  await page.goto(`/?q=${tag}`);
+  const sheet = page.getByTestId('sheet');
+  await page.getByRole('button', { name: 'Show more of the list' }).click();
+  await expect(sheet).toHaveAttribute('data-stop', 'half');
+  const last = page.getByRole('link', { name: new RegExp(`End21 ${tag}`) });
+  await expect(last).toBeAttached();
+  await sheet.evaluate(async (element) => {
+    const scroller = element.children[1]!;
+    for (let i = 0; i < 5; i++) {
+      scroller.scrollTop = scroller.scrollHeight;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  });
+  const nav = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
+  const row = (await last.boundingBox())!;
+  expect(row.y + row.height).toBeLessThanOrEqual(nav.y + 1);
 });

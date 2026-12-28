@@ -7,7 +7,9 @@ import { deletePhoto, orderPhotos, refreshPlaces, updatePhoto, uploadPhoto } fro
 import type { PhotoRead } from '../api/types';
 import { plural } from '../lib/format';
 import { imageUrl, shrink, thumbnailUrl } from '../lib/images';
+import { useModal } from '../lib/openDialogs';
 import { useMediaQuery } from '../lib/useMediaQuery';
+import { useToast } from './Toast';
 import { DeleteButton } from './ui/Dialog';
 
 // Naming the types makes iPhones convert their HEIC photos.
@@ -60,7 +62,16 @@ export async function uploadAll(placeId: string, files: File[], visitId?: string
 }
 
 export function useUpload(placeId: string) {
-  return useMutation({ mutationFn: (files: File[]) => uploadAll(placeId, files) });
+  const notifyFailed = useNotifyFailed();
+  return useMutation({ mutationFn: (files: File[]) => uploadAll(placeId, files), onSuccess: notifyFailed });
+}
+
+/** The page with the failed files may have been left meanwhile, and nobody would know that they are missing. */
+export function useNotifyFailed(): (failed: FailedUpload[]) => void {
+  const { notify } = useToast();
+  return (failed) => {
+    if (failed.length > 0) notify(`${plural(failed.length, 'photo')} couldn’t be uploaded`, 'error');
+  };
 }
 
 /** Keeps failed files at hand: a picture just taken often exists nowhere else on the phone. */
@@ -101,7 +112,7 @@ export function PendingPhotos({ files, onRemove }: { files: File[]; onRemove: (f
           <button
             type="button"
             aria-label={`Remove ${file.name}`}
-            className="absolute -right-1.5 -top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-inverse text-on-inverse"
+            className="absolute -right-2.5 -top-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-inverse text-on-inverse"
             onClick={() => onRemove(file)}
           >
             <X className="h-4 w-4" />
@@ -152,11 +163,9 @@ export function Lightbox({ placeId, photos, startId, onClose }: { placeId: strin
   const coverId = photos[0]?.id;
   const knownCover = useRef(coverId);
 
+  useModal(dialog);
   useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
     strip.current?.children[index]?.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'start' });
-    return () => element?.close();
     // Only on opening; afterwards the strip's own scrolling leads.
   }, []);
 
@@ -175,13 +184,15 @@ export function Lightbox({ placeId, photos, startId, onClose }: { placeId: strin
       aria-label="Photos"
       className="m-0 flex h-dvh max-h-none w-screen max-w-none flex-col bg-black p-0 text-white"
       onCancel={(event) => {
+        // Both also hear what happens in the question before a photo is deleted.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         // A caption is saved when its field loses the focus.
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         onClose();
       }}
       onKeyDown={(event) => {
-        if (event.target instanceof HTMLInputElement) return;
+        if (event.target instanceof HTMLInputElement || (event.target as Element).closest('dialog') !== event.currentTarget) return;
         if (event.key === 'ArrowRight') step(1);
         if (event.key === 'ArrowLeft') step(-1);
       }}

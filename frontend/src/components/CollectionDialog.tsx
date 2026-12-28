@@ -17,9 +17,10 @@ export function CollectionDialog({ place, onClose }: { place: PlaceRead; onClose
   const create = useMutation({
     mutationFn: async () => {
       const { id } = await createCollection(name.trim());
+      // It exists now, even if the next step fails. It can then be ticked in the list.
+      setName('');
       await setInCollection(id, place.id, true);
     },
-    onSuccess: () => setName(''),
   });
   const members = new Set(place.collections.map(({ id }) => id));
   return (

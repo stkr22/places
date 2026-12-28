@@ -152,6 +152,9 @@ function addLayers(map: MapLibre, data: FeatureCollection, dark: boolean): void 
   });
 }
 
+/** Asked anew for each move, because the setting can change while the map is open. */
+const mayAnimate = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function MapView(props: Props) {
   const { places, outside, ready, selectedId, position, origin, following, padding, fitKey, areaKey, showAll } = props;
   const container = useRef<HTMLDivElement>(null);
@@ -161,7 +164,6 @@ export function MapView(props: Props) {
   const dark = useIsDark();
   const fitted = useRef<string>(undefined);
   const fittedArea = useRef('');
-  const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const select = useEffectEvent((id: string) => props.onSelect(id));
   const stopFollowing = useEffectEvent(() => props.onStopFollowing());
@@ -208,7 +210,7 @@ export function MapView(props: Props) {
       void map
         .getSource<GeoJSONSource>('places')
         ?.getClusterExpansionZoom(cluster)
-        .then((zoom) => map.easeTo({ center, zoom: zoom + 0.3, padding: currentPadding(), animate }));
+        .then((zoom) => map.easeTo({ center, zoom: zoom + 0.3, padding: currentPadding(), animate: mayAnimate() }));
     });
     map.on('mousemove', (event) => {
       const layers = ['pins', 'clusters'].filter((id) => map.getLayer(id));
@@ -219,7 +221,7 @@ export function MapView(props: Props) {
       mapRef.current = null;
       map.remove();
     };
-  }, [animate]);
+  }, []);
 
   const layerData = useEffectEvent(() => toGeoJson(places, outside));
 
@@ -269,22 +271,29 @@ export function MapView(props: Props) {
     map.getSource<GeoJSONSource>('selected')?.setData(toGeoJson(selected ? [selected] : [], []));
     // The large pin replaces the normal one.
     map.setFilter('pins', selected ? ['all', IS_PIN, ['!=', ['get', 'id'], selected.id]] : IS_PIN);
-    if (!selected) return;
-    const target: [number, number] = [selected.lon, selected.lat];
+  }, [selected, styled]);
+
+  // Apart from the above: a refreshed result is no reason to move the map again.
+  const { lat: selectedLat, lon: selectedLon } = selected ?? {};
+  const isStyled = styled > 0;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isStyled || selectedLat === undefined || selectedLon === undefined) return;
+    const target: [number, number] = [selectedLon, selectedLat];
     // Going back to the list should find the map where it was, so it only moves if needed.
     const box = map.getContainer().getBoundingClientRect();
     if (box.width === 0) return;
     const { x, y } = map.project(target);
     const visible = x > 40 && y > 60 && x < box.width - 40 && y < box.height - 40;
-    if (!visible || map.getZoom() < 12) map.easeTo({ center: target, zoom: Math.max(map.getZoom(), 14), animate });
-  }, [selected, styled, animate]);
+    if (!visible || map.getZoom() < 12) map.easeTo({ center: target, zoom: Math.max(map.getZoom(), 14), animate: mayAnimate() });
+  }, [selected?.id, selectedLat, selectedLon, isStyled]);
 
   const fit = useEffectEvent((moving: boolean) => {
     const points = [...places, ...(origin ? [origin] : [])];
     if (points.length === 0) return;
     const bounds = new LngLatBounds();
     points.forEach(({ lon, lat }) => bounds.extend([lon, lat]));
-    mapRef.current?.fitBounds(bounds, { padding, maxZoom: 15, animate: moving, linear: true, absolutePadding: true });
+    mapRef.current?.fitBounds(bounds, { padding, maxZoom: 15, animate: moving && mayAnimate(), linear: true, absolutePadding: true });
   });
   const isAnyInView = useEffectEvent(() => {
     const map = mapRef.current;
@@ -308,12 +317,12 @@ export function MapView(props: Props) {
     // Opened without filters: the view of last time is the better start.
     if ((first && fitKey === '' && savedView()) || selectedId) return;
     if (!isNewArea && !(first && !savedView()) && isAnyInView()) return;
-    fit(animate && !first);
-  }, [ready, fitKey, areaKey, places, selectedId, animate]);
+    fit(!first);
+  }, [ready, fitKey, areaKey, places, selectedId]);
 
   useEffect(() => {
-    if (showAll > 0) fit(animate);
-  }, [showAll, animate]);
+    if (showAll > 0) fit(true);
+  }, [showAll]);
 
   // Own position
   const { lat, lon } = position ?? {};
@@ -330,8 +339,8 @@ export function MapView(props: Props) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !following || lat === undefined || lon === undefined) return;
-    map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 14), padding: currentPadding(), animate });
-  }, [following, lat, lon, animate]);
+    map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 14), padding: currentPadding(), animate: mayAnimate() });
+  }, [following, lat, lon]);
 
   useEffect(() => {
     const map = mapRef.current;

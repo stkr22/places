@@ -5,15 +5,14 @@ import { useNavigate } from 'react-router';
 import { createCollection } from '../api/mutations';
 import { collectionsQuery } from '../api/queries';
 import { CollectionGrid } from '../components/CollectionGrid';
+import { useTitle } from '../lib/useTitle';
 
 export function CollectionsPage() {
   const { data: collections } = useSuspenseQuery(collectionsQuery);
   const navigate = useNavigate();
+  useTitle('Collections');
   const [name, setName] = useState('');
-  const create = useMutation({
-    mutationFn: () => createCollection(name.trim()),
-    onSuccess: ({ id }) => void navigate(`/collections/${id}`),
-  });
+  const create = useMutation({ mutationFn: () => createCollection(name.trim()) });
   return (
     <>
       <h1 className="page-title">Collections</h1>
@@ -22,7 +21,8 @@ export function CollectionsPage() {
         className="my-6 flex gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (name.trim()) create.mutate();
+          // Passed here, because it doesn't run if the user has already left.
+          if (name.trim()) create.mutate(undefined, { onSuccess: ({ id }) => void navigate(`/collections/${id}`) });
         }}
       >
         <input aria-label="Name of the new collection" placeholder="Summer terraces" maxLength={200} value={name} className="field" onChange={(event) => setName(event.target.value)} />

@@ -12,13 +12,15 @@ import { useToast } from '../components/Toast';
 import { DeleteButton, Dialog } from '../components/ui/Dialog';
 import { Field } from '../components/ui/Field';
 import { CategoryPlate } from '../components/ui/Plate';
-import { formatDay, plural, toIsoDay } from '../lib/format';
+import { formatDay, inSentence, plural, toIsoDay } from '../lib/format';
 import { CATEGORY_ICONS } from '../lib/icons';
+import { useTitle } from '../lib/useTitle';
 
 const day = (timestamp: string) => formatDay(toIsoDay(new Date(timestamp)));
 
 export function SettingsPage() {
   const { data: me } = useMe();
+  useTitle('Settings');
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -26,7 +28,12 @@ export function SettingsPage() {
           <h1 className="page-title">Settings</h1>
           <p className="text-muted">Signed in as {me?.display_name}</p>
         </div>
-        <a href={logoutUrl()} className="btn-secondary">
+        <a
+          href={logoutUrl()}
+          className="btn-secondary"
+          // Where someone looked last is nobody else's business on a shared computer.
+          onClick={() => localStorage.removeItem('places.map-view')}
+        >
           <LogOut className="h-5 w-5" />
           Sign out
         </a>
@@ -60,7 +67,7 @@ function Upkeep() {
   const { notify } = useToast();
   const { data: review } = useQuery(reviewQuery);
   const { data: areas = [] } = useQuery(areasQuery);
-  const open = review?.results.length ?? 0;
+  const open = review?.results.length;
   const reload = useMutation({ mutationFn: reloadAreas, onSuccess: () => notify('Borders reloaded') });
   const oldest = areas.map((area) => area.fetched_at).sort()[0];
   return (
@@ -69,16 +76,16 @@ function Upkeep() {
       <p className="mb-3 mt-1 text-muted">Places you flagged, opening hours that differ elsewhere, and entries that OpenStreetMap has several of.</p>
       <Link to="/review" className="btn-secondary">
         <Waypoints className="h-5 w-5" />
-        {open > 0 ? `${plural(open, 'place needs', 'places need')} a look` : 'Nothing needs a look'}
+        {open === undefined ? 'Places that need a look' : open > 0 ? `${plural(open, 'place needs', 'places need')} a look` : 'Nothing needs a look'}
       </Link>
       {oldest && (
         <div className="mt-6">
           <h3 className="font-medium">Borders</h3>
           <p className="mb-3 text-muted">
-            {areas.map(({ full_name: name }) => name.split(',')[0]).join(', ')}. Loaded from OpenStreetMap, the oldest: {day(oldest)}. They hardly ever change.
+            {areas.map(({ full_name: name }) => name.split(',')[0]).join(', ')}. Loaded from OpenStreetMap{areas.length > 1 && ', the oldest'} {inSentence(day(oldest))}. They hardly ever change.
           </p>
           <button type="button" className="btn-secondary" disabled={reload.isPending} onClick={() => reload.mutate()}>
-            <RefreshCw className={`h-5 w-5 ${reload.isPending ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+            <RefreshCw className={`h-5 w-5 ${reload.isPending ? 'animate-spin' : ''}`} />
             {reload.isPending ? 'Reloading' : 'Reload borders'}
           </button>
         </div>
@@ -305,7 +312,8 @@ function Session({ session }: { session: AuthSessionRead }) {
           label={isToken ? 'Revoke' : 'Sign out'}
           question={isToken ? `Revoke ${session.label}?` : `Sign out ${session.label}?`}
           detail={isToken ? 'Whatever uses this token loses access at once.' : 'That browser has to sign in again.'}
-          iconOnly={<Trash2 aria-label={isToken ? 'Revoke' : 'Sign out'} className="h-5 w-5" />}
+          subject={session.label}
+          iconOnly={<Trash2 className="h-5 w-5" />}
           onConfirm={() => revokeSession(session.id)}
         />
       )}

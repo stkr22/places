@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import type { FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ChevronDown, LoaderCircle, LocateFixed, MapPinned, Search } from 'lucide-react';
@@ -21,6 +22,7 @@ import type { Point } from '../lib/geolocation';
 import { formatRanges, hasHours, parseRanges, WEEKDAY_LABELS, WEEKDAYS } from '../lib/hours';
 import type { Weekday } from '../lib/hours';
 import { iconFor } from '../lib/icons';
+import { useTitle } from '../lib/useTitle';
 import { useUnsaved } from '../lib/useUnsaved';
 
 export function PlaceFormPage() {
@@ -40,6 +42,7 @@ const emptyHours = (): HoursText => ({ mon: '', tue: '', wed: '', thu: '', fri: 
 function PlaceForm({ place }: { place?: PlaceRead }) {
   const navigate = useNavigate();
   const { notify } = useToast();
+  useTitle(place ? `Edit ${place.name}` : 'Add a place');
   const goBack = useGoBack(place ? `/places/${place.id}` : '/');
   const { data: categories = [] } = useQuery(categoriesQuery);
   const { data: tags = [] } = useQuery(tagsQuery);
@@ -103,13 +106,21 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
     },
     onSuccess: () => notify(place ? 'Place changed' : 'Place added'),
   });
-  const { question, release } = useUnsaved(!save.isPending && snapshot !== initial);
+  const { question, release } = useUnsaved(snapshot !== initial, { saving: save.isPending });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setTried(true);
-    if (wrongDays.length > 0) setShowsMore(true);
-    if (!complete) return;
+    // At once, so that the messages are there to scroll to.
+    flushSync(() => {
+      setTried(true);
+      if (wrongDays.length > 0) setShowsMore(true);
+    });
+    if (!complete) {
+      const wrong = event.currentTarget.querySelector<HTMLElement>('[data-wrong], [aria-invalid="true"]');
+      wrong?.scrollIntoView({ block: 'center' });
+      wrong?.focus({ preventScroll: true });
+      return;
+    }
     save.mutate(undefined, {
       // Runs only while the form is still open; whoever left in the meantime stays where they went.
       onSuccess: (saved) => {
@@ -141,7 +152,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
         />
         {point && <LocationPicker value={point} zoom={zoom} category={category} onChange={setPoint} />}
         {tried && !point && (
-          <p role="alert" className="-mt-3 text-danger">
+          <p role="alert" data-wrong className="-mt-3 text-danger">
             Choose where the place is.
           </p>
         )}
@@ -174,7 +185,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
             })}
           </div>
           {tried && !categoryId && (
-            <p role="alert" className="mt-1.5 text-danger">
+            <p role="alert" data-wrong className="mt-1.5 text-danger">
               Choose a category.
             </p>
           )}
@@ -303,14 +314,17 @@ function WhereInput({ point, autoFocus, onPoint, onCandidate }: WhereProps) {
   }, [text]);
   const { data: found, isFetching, isError } = useQuery({ ...lookupQuery(query), enabled: query.length > 2 });
 
-  // Adjusted while rendering, as soon as the position that was asked for is known.
-  if (asked && asked.point !== point) {
-    // Finding the position took so long that another point was chosen meanwhile.
-    setAsked(undefined);
-  } else if (asked && position) {
-    setAsked(undefined);
-    onPoint({ lat: position.lat, lon: position.lon });
-  }
+  const use = useEffectEvent((found: Point) => onPoint(found));
+  useEffect(() => {
+    if (!asked) return;
+    if (asked.point !== point) {
+      // Finding the position took so long that another point was chosen meanwhile.
+      setAsked(undefined);
+    } else if (position) {
+      setAsked(undefined);
+      use({ lat: position.lat, lon: position.lon });
+    }
+  }, [asked, point, position]);
   const help = wantsPosition ? GEOLOCATION_HELP[status] : undefined;
   const showResults = query.length > 2 && text.trim().length > 2;
 
@@ -406,8 +420,8 @@ function WhereInput({ point, autoFocus, onPoint, onCandidate }: WhereProps) {
 /** The picker starts where the main map was, which is likely close to the place. */
 function lastMapCenter(): (Point & { zoom?: number }) | undefined {
   try {
-    const { center } = JSON.parse(localStorage.getItem('places.map-view') ?? '') as { center: [number, number] };
-    if (center.every(Number.isFinite)) return { lat: center[1], lon: center[0] };
+    const { center, zoom } = JSON.parse(localStorage.getItem('places.map-view') ?? '') as { center: [number, number]; zoom: number };
+    if (center.every(Number.isFinite)) return { lat: center[1], lon: center[0], zoom };
   } catch {
     // Nothing stored.
   }

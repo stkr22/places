@@ -4,7 +4,7 @@ const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'sho
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Dates from the API are calendar days; parsing them as UTC would show the day before in the Americas. */
-export function parseDay(iso: string): Date {
+function parseDay(iso: string): Date {
   const [year = 0, month = 1, day = 1] = iso.split('-').map(Number);
   return new Date(year, month - 1, day);
 }
@@ -26,6 +26,16 @@ export function formatDay(iso: string | null): string {
   if (iso === daysAgo(1)) return 'Yesterday';
   const date = parseDay(iso);
   return (date.getFullYear() === new Date().getFullYear() ? dayFormat : dateFormat).format(date);
+}
+
+/** Never relative, for text that is read later. */
+export function formatDate(iso: string): string {
+  return dateFormat.format(parseDay(iso));
+}
+
+/** "Today" in lower case, for the middle of a sentence; "3 Oct" must keep its capital. */
+export function inSentence(day: string): string {
+  return /^\d/.test(day) ? day : day.toLowerCase();
 }
 
 export function formatDistance(metres: number): string {

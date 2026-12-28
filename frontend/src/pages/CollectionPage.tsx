@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { closestCenter, DndContext } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -13,6 +13,8 @@ import type { CollectionRead, PlaceSummary } from '../api/types';
 import { CollectionGrid } from '../components/CollectionGrid';
 import { ShareCollectionDialog } from '../components/ShareDialog';
 import { closureText } from '../lib/closure';
+import { announceSorting, useSortSensors } from '../lib/sortable';
+import { useTitle } from '../lib/useTitle';
 import { useToast } from '../components/Toast';
 import { DeleteButton, Dialog } from '../components/ui/Dialog';
 import { Field } from '../components/ui/Field';
@@ -22,6 +24,7 @@ import { PlacePicture } from '../components/PlaceRow';
 export function CollectionPage() {
   const { id = '' } = useParams();
   const { data: collection } = useSuspenseQuery(collectionQuery(id));
+  useTitle(collection.name);
   const { children } = collection;
   const [sharing, setSharing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -38,7 +41,7 @@ export function CollectionPage() {
     onError: () => setPlaces(collection.places),
   });
   const remove = useMutation({ mutationFn: (placeId: string) => setInCollection(id, placeId, false) });
-  const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  const sensors = useSortSensors();
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
     const from = places.findIndex((place) => place.id === active.id);
@@ -83,7 +86,7 @@ export function CollectionPage() {
           </div>
           {children.length > 0 && <CollectionGrid label={`Collections in ${collection.name}`} shown={children} />}
           {children.length > 0 && places.length > 0 && <h2 className="section-title mb-3 mt-8">More places</h2>}
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} accessibility={{ announcements: announceSorting(new Map(places.map(({ id: key, name }) => [key, name]))) }} onDragEnd={onDragEnd}>
             <SortableContext items={places.map((place) => place.id)} strategy={verticalListSortingStrategy}>
               <ol aria-label="Places in order" className={places.length > 0 ? 'card divide-y divide-line overflow-hidden' : 'hidden'}>
                 {places.map((place) => (

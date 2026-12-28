@@ -26,5 +26,5 @@ export async function shrink(file: File): Promise<Blob> {
   }
 }
 
-export const thumbnailUrl = (id: string) => `${import.meta.env.VITE_API_BASE_URL ?? ''}/api/v1/photos/${id}/thumbnail`;
-export const imageUrl = (id: string) => `${import.meta.env.VITE_API_BASE_URL ?? ''}/api/v1/photos/${id}/image`;
+export const thumbnailUrl = (id: string) => `/api/v1/photos/${id}/thumbnail`;
+export const imageUrl = (id: string) => `/api/v1/photos/${id}/image`;

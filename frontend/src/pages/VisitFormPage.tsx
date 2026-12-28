@@ -10,7 +10,7 @@ import { deleteVisit, logVisit, updateVisit } from '../api/mutations';
 import { placeQuery } from '../api/queries';
 import type { DishRead, PlaceRead, VisitRead } from '../api/types';
 import { PanelHeader, useGoBack } from '../components/PanelHeader';
-import { FailedUploads, PendingPhotos, PhotoButtons, uploadAll } from '../components/Photos';
+import { FailedUploads, PendingPhotos, PhotoButtons, uploadAll, useNotifyFailed } from '../components/Photos';
 import type { FailedUpload } from '../components/Photos';
 import { useToast } from '../components/Toast';
 import { DeleteButton } from '../components/ui/Dialog';
@@ -19,6 +19,7 @@ import { StarsInput } from '../components/ui/Stars';
 import { TokenInput } from '../components/ui/TokenInput';
 import { daysAgo } from '../lib/format';
 import { CURRENCIES, lastCurrency, parseAmount, rememberCurrency } from '../lib/money';
+import { useTitle } from '../lib/useTitle';
 import { useUnsaved } from '../lib/useUnsaved';
 
 export function VisitFormPage() {
@@ -31,6 +32,8 @@ export function VisitFormPage() {
 
 function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
   const { notify } = useToast();
+  const notifyFailed = useNotifyFailed();
+  useTitle(`Visit to ${place.name}`);
   const goBack = useGoBack(`/places/${place.id}`);
   const [rating, setRating] = useState(visit?.my_rating ?? null);
   const [day, setDay] = useState<string | null>(visit ? visit.visited_on : daysAgo(0));
@@ -67,10 +70,11 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
     },
     onSuccess: ({ failed }) => {
       if (spent) rememberCurrency(currency);
+      notifyFailed(failed);
       if (failed.length === 0) notify(visit ? 'Visit changed' : 'Visit logged');
     },
   });
-  const { question, release } = useUnsaved(!save.isPending && (stored !== undefined || snapshot !== initial));
+  const { question, release } = useUnsaved(stored !== undefined || snapshot !== initial, { saving: save.isPending });
   const leave = () => {
     release();
     goBack();
@@ -84,9 +88,13 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
       },
     });
 
+  const [tried, setTried] = useState(false);
+  const nameless = dishes.findIndex((dish) => !dish.name.trim() && (dish.liked !== null || dish.remark.trim()));
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (spent === undefined) document.getElementById('spent')?.focus();
+    setTried(true);
+    if (nameless >= 0) document.getElementById(`dish-${nameless}`)?.focus();
+    else if (spent === undefined) document.getElementById('spent')?.focus();
     else send();
   };
   // People who came along before are the likeliest companions.
@@ -146,7 +154,7 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
           )}
         </Field>
 
-        <DishesInput dishes={dishes} onChange={setDishes} suggestions={knownDishes} />
+        <DishesInput dishes={dishes} nameless={tried ? nameless : -1} onChange={setDishes} suggestions={knownDishes} />
         <TokenInput label="Who came along?" value={companions} onChange={setCompanions} suggestions={known} placeholder="Names" />
 
         <SpentInput amount={amount} currency={currency} isWrong={spent === undefined} onAmount={setAmount} onCurrency={setCurrency} />
@@ -244,7 +252,7 @@ function SpentInput({ amount, currency, isWrong, onAmount, onCurrency }: SpentPr
   );
 }
 
-function DishesInput({ dishes, onChange, suggestions }: { dishes: DishRead[]; onChange: (dishes: DishRead[]) => void; suggestions: string[] }) {
+function DishesInput({ dishes, nameless, onChange, suggestions }: { dishes: DishRead[]; nameless: number; onChange: (dishes: DishRead[]) => void; suggestions: string[] }) {
   const update = (index: number, change: Partial<DishRead>) =>
     onChange(dishes.map((dish, position) => (position === index ? { ...dish, ...change } : dish)));
   return (
@@ -260,19 +268,26 @@ function DishesInput({ dishes, onChange, suggestions }: { dishes: DishRead[]; on
           <li key={index} className="flex flex-col gap-2 rounded-xl border border-line p-3">
             <div className="flex gap-1">
               <input
+                id={`dish-${index}`}
                 aria-label="Dish"
+                aria-invalid={index === nameless}
                 placeholder="Vitello tonnato"
                 list="known-dishes"
                 maxLength={200}
                 autoFocus={!dish.name}
                 value={dish.name}
-                className="field flex-1"
+                className="field flex-1 aria-[invalid=true]:border-danger"
                 onChange={(event) => update(index, { name: event.target.value })}
               />
               <button type="button" aria-label={`Remove ${dish.name || 'dish'}`} className="btn-icon" onClick={() => onChange(dishes.filter((_, position) => position !== index))}>
                 <X className="h-5 w-5" />
               </button>
             </div>
+            {index === nameless && (
+              <p role="alert" className="text-[0.95rem] text-danger">
+                Which dish was it?
+              </p>
+            )}
             <div className="flex gap-2">
               <button type="button" aria-label="Liked it" aria-pressed={dish.liked === true} className="chip px-3" onClick={() => update(index, { liked: dish.liked === true ? null : true })}>
                 <ThumbsUp className="h-5 w-5" />

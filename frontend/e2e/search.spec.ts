@@ -25,7 +25,7 @@ test('nearby keeps what is in reach and shows the time', async ({ page, api, tag
   await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
   await page.getByRole('button', { name: 'Nearby' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'On foot' }).or(dialog.getByRole('radio', { name: 'On foot' })).click();
+  await dialog.getByRole('button', { name: 'On foot' }).click();
   await dialog.getByRole('button', { name: 'Show places' }).click();
   await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
   await expect(page.getByRole('link', { name: new RegExp(`Near ${tag}.*min`) })).toBeVisible();

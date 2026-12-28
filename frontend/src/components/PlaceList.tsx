@@ -26,7 +26,7 @@ export function ResultsHeader({ results, filters }: { results: Results; filters:
       </h2>
       {busy ? (
         <span className="flex items-center gap-1.5 text-[0.95rem] text-muted">
-          <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+          <LoaderCircle className="h-4 w-4 animate-spin" />
           {isRouting && 'Checking routes'}
         </span>
       ) : (
@@ -84,9 +84,10 @@ export function PlaceList({ results, filters, search, currentId, onReset, onPick
       </div>
     );
   }
+  const unknown = data.unknown_hours > 0 && `${data.unknown_hours} more ${data.unknown_hours === 1 ? 'place fits, but its' : 'places fit, but their'} opening hours are unknown.`;
   if (places.length === 0) {
     return hasFilters(filters) ? (
-      <Message text={filters.near ? 'Nothing within reach. Look further away or drop a filter.' : 'No place matches these filters.'}>
+      <Message text={unknown || (filters.near ? 'Nothing within reach. Look further away or drop a filter.' : 'No place matches these filters.')}>
         <button type="button" className="btn-secondary" onClick={onReset}>
           Clear all filters
         </button>
@@ -118,6 +119,7 @@ export function PlaceList({ results, filters, search, currentId, onReset, onPick
           </li>
         ))}
       </ul>
+      {unknown && <p className="px-5 py-4 text-[0.95rem] text-muted">{unknown}</p>}
       {filters.near && data.origin && (
         <footer className="px-5 py-4 text-sm text-muted">
           {isRough && !isRouting && <p className="mb-1">Times marked ~ are rough guesses from the distance.</p>}

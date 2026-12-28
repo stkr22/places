@@ -36,8 +36,7 @@ export interface paths {
          * @description Local-only: provision a demo user and set a session cookie, bypassing OIDC.
          *
          *     Guarded by DEV_AUTH_BYPASS; returns 404 when disabled so the route is inert
-         *     in any real deployment. Reuses a fixed oidc_sub so seeded demo data attaches
-         *     to this user.
+         *     in any real deployment. The fixed oidc_sub makes every login the same user.
          */
         get: operations["dev_login_auth_dev_login_get"];
         put?: never;
@@ -348,7 +347,7 @@ export interface paths {
         head?: never;
         /**
          * Update
-         * @description Change the caption or the visit.
+         * @description Change the caption.
          */
         patch: operations["update_api_v1_photos__photo_id__patch"];
         trace?: never;
@@ -566,7 +565,7 @@ export interface paths {
         };
         /**
          * Lookup
-         * @description Return places and addresses with this name, preferring those near lat and lon or the stored places.
+         * @description Return places and addresses with this name, preferring those near the stored places.
          */
         get: operations["lookup_api_v1_lookup_get"];
         put?: never;
@@ -927,11 +926,6 @@ export interface components {
             file: string;
             /** Visit Id */
             visit_id?: string | null;
-            /**
-             * Caption
-             * @default
-             */
-            caption: string;
         };
         /**
          * Candidate
@@ -1451,11 +1445,6 @@ export interface components {
             email: string;
             /** Display Name */
             display_name: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
             map_start: components["schemas"]["MapStart"];
         };
         /**
@@ -1631,8 +1620,6 @@ export interface components {
              * @default
              */
             caption: string;
-            /** Visit Id */
-            visit_id?: string | null;
         };
         /**
          * PlaceCreate
@@ -2273,6 +2260,7 @@ export interface components {
             status: "linked" | "unclear" | "not_found";
             /**
              * External Id
+             * @description The entry found; with not_found, the linked one that was looked up.
              * @default
              */
             external_id: string;
@@ -2369,6 +2357,12 @@ export interface components {
              */
             outside: components["schemas"]["PlaceResult"][];
             origin?: components["schemas"]["OriginUsed"] | null;
+            /**
+             * Unknown Hours
+             * @description How many more would match if include_unknown_hours were set; only roughly with max_minutes.
+             * @default 0
+             */
+            unknown_hours: number;
             /**
              * Notes
              * @default []
@@ -2848,7 +2842,7 @@ export interface operations {
                 lon?: number | null;
                 /** @description Origin as a name or address, instead of lat and lon. */
                 origin?: string | null;
-                /** @description Straight-line radius in metres. */
+                /** @description Straight-line radius in metres. With mode and max_minutes, being within either is enough. */
                 radius_m?: number | null;
                 /** @description transit covers bus, train and ferry. */
                 mode?: ("transit" | "walk" | "bike" | "car") | null;
@@ -3718,8 +3712,6 @@ export interface operations {
         parameters: {
             query: {
                 text: string;
-                lat?: number | null;
-                lon?: number | null;
             };
             header?: never;
             path?: never;

@@ -2,6 +2,7 @@
 // the centre. Easier with a thumb than dragging a small pin.
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { NavigationControl } from 'maplibre-gl';
 import type { Map as MapLibre } from 'maplibre-gl';
 
 import type { CategoryRef } from '../../api/types';
@@ -37,6 +38,8 @@ export function LocationPicker({ value, zoom = 16, category, onChange }: Props) 
       return;
     }
     mapRef.current = map;
+    // Fingers pinch; without the wheel, a mouse has no other way.
+    if (window.matchMedia('(pointer: fine)').matches) map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     map.on('moveend', (event) => {
       // Only moves by the user count; those from outside come with the new value already.
       if (!event.originalEvent) return;

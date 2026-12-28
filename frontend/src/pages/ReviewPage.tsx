@@ -3,15 +3,17 @@
 import type { ReactNode } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 
 import { reviewQuery, unclearMatchesQuery } from '../api/queries';
 import type { PlaceResult } from '../api/types';
 import { formatDay } from '../lib/format';
 import { MatchChoice } from '../components/MatchChoice';
+import { useTitle } from '../lib/useTitle';
 
 export function ReviewPage() {
   const { data } = useSuspenseQuery(reviewQuery);
+  useTitle('Places that need a look');
   const { data: matches } = useSuspenseQuery(unclearMatchesQuery);
   const flagged = data.results.filter(({ review }) => review.includes('flag'));
   const reopening = data.results.filter(({ review }) => review.includes('reopening'));
@@ -19,6 +21,10 @@ export function ReviewPage() {
   return (
     <div className="flex flex-col gap-8">
       <div>
+        <Link to="/settings" className="-ml-2 inline-flex min-h-11 items-center gap-2 px-2 text-muted hover:text-ink">
+          <ArrowLeft className="h-5 w-5" />
+          Settings
+        </Link>
         <h1 className="page-title">Places that need a look</h1>
         {data.results.length === 0 && <p className="mt-1 text-muted">Nothing is open. Flag a place on its page when something is wrong with it.</p>}
       </div>

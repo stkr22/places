@@ -41,7 +41,7 @@ test('borders can be reloaded', async ({ page }) => {
   await page.route('**/api/v1/areas', (route) => route.fulfill({ json: [area] }));
   await page.route('**/api/v1/areas/reload', (route) => route.fulfill({ json: [{ ...area, fetched_at: '2025-04-02T12:00:00Z' }] }));
   await page.goto('/settings');
-  await expect(page.getByText('Musterstadt. Loaded from OpenStreetMap, the oldest: 1 Mar 2025.')).toBeVisible();
+  await expect(page.getByText('Musterstadt. Loaded from OpenStreetMap 1 Mar 2025.')).toBeVisible();
   await page.getByRole('button', { name: 'Reload borders' }).click();
-  await expect(page.getByText('the oldest: 2 Apr 2025.')).toBeVisible();
+  await expect(page.getByText('OpenStreetMap 2 Apr 2025.')).toBeVisible();
 });

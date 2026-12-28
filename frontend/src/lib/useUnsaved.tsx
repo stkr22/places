@@ -6,10 +6,15 @@ import { useBlocker } from 'react-router';
 
 import { Dialog } from '../components/ui/Dialog';
 
-/** Returns the question to render, and `release`, to call before leaving on purpose. */
-export function useUnsaved(dirty: boolean) {
+/**
+ * Returns the question to render, and `release`, to call before leaving on purpose.
+ *
+ * While it is saved, other pages of the app may be opened, since the request goes on. Closing the tab or the way to the
+ * login would end it.
+ */
+export function useUnsaved(dirty: boolean, { saving = false, text = 'What you entered here will be lost.' } = {}) {
   const released = useRef(false);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !released.current && currentLocation.pathname !== nextLocation.pathname);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !saving && !released.current && currentLocation.pathname !== nextLocation.pathname);
 
   useEffect(() => {
     if (!dirty) return;
@@ -35,7 +40,7 @@ export function useUnsaved(dirty: boolean) {
         </>
       }
     >
-      <p className="text-muted">What you entered here will be lost.</p>
+      <p className="text-muted">{text}</p>
     </Dialog>
   );
   return {

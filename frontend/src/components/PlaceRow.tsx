@@ -3,7 +3,7 @@ import { CircleHelp } from 'lucide-react';
 
 import type { PlaceResult } from '../api/types';
 import { closureText } from '../lib/closure';
-import { formatDay, formatDistance, formatTravel } from '../lib/format';
+import { formatDay, formatDistance, formatTravel, inSentence } from '../lib/format';
 import { thumbnailUrl } from '../lib/images';
 import { PriceLevel } from './ui/Price';
 import { CategoryPlate, RatingPlate } from './ui/Plate';
@@ -51,7 +51,7 @@ export function PlaceRow({ place, distance, search, current }: Props) {
           ) : place.visit_count === 0 ? (
             'Not visited yet'
           ) : (
-            `Last visit: ${lastVisit(place.last_visit)}`
+            `Last visit: ${inSentence(formatDay(place.last_visit))}`
           )}
         </span>
       </span>
@@ -74,10 +74,4 @@ function travelTitle({ travel }: PlaceResult): string | undefined {
   if (travel?.rough) return 'Rough guess from the distance';
   if (travel?.borderline) return 'Slightly over your limit, but within the error of the estimate';
   return undefined;
-}
-
-/** "Today" reads better in lower case after the label; "3 Oct" must keep its capital. */
-function lastVisit(day: string | null): string {
-  const text = formatDay(day);
-  return /^\d/.test(text) ? text : text.toLowerCase();
 }

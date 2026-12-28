@@ -2,8 +2,6 @@
 // error handling. A 401 anywhere means the session is gone, so we bounce the
 // browser to the backend login route, which redirects to Zitadel.
 
-const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
-
 export class ApiError extends Error {
   status: number;
 
@@ -14,11 +12,11 @@ export class ApiError extends Error {
 }
 
 export function loginUrl(): string {
-  return `${BASE}/auth/login`;
+  return '/auth/login';
 }
 
 export function logoutUrl(): string {
-  return `${BASE}/auth/logout`;
+  return '/auth/logout';
 }
 
 interface FieldError {
@@ -50,10 +48,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   // defence, see auth/dependencies.py); a cross-site page can't add it.
   const headers = new Headers(init?.headers);
   headers.set('X-Requested-With', 'places');
-  const response = await fetch(`${BASE}${path}`, { credentials: 'include', ...init, headers });
+  const response = await fetch(path, { credentials: 'include', ...init, headers });
   if (response.status === 401) {
     window.location.assign(loginUrl());
-    throw new ApiError(401, 'Not authenticated');
+    throw new ApiError(401, 'You were signed out. Sign in again to go on.');
   }
   if (!response.ok) {
     throw new ApiError(response.status, await parseError(response));

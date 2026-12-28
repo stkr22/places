@@ -11,7 +11,7 @@ export const MAX_MINUTES: Record<Mode, number> = { walk: 120, bike: 120, transit
 /** How "near" is limited: by the time it takes to get there, by the distance alone, or by the borders of a city. */
 export type Reach = Mode | 'radius' | 'area';
 export const RADII_KM = [1, 2, 3, 5, 10, 15, 25, 50, 100, 200] as const;
-export const DEFAULT_KM = 15;
+const DEFAULT_KM = 15;
 
 export interface Filters {
   text: string;
@@ -37,8 +37,8 @@ export interface Filters {
   km: number;
 }
 
-export const DEFAULT_MODE: Mode = 'transit';
-export const DEFAULT_MINUTES = 30;
+const DEFAULT_MODE: Mode = 'transit';
+const DEFAULT_MINUTES = 30;
 
 function parsePoint(value: string | null): Filters['near'] {
   if (value === 'me') return 'me';

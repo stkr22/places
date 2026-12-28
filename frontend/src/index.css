@@ -14,7 +14,7 @@
   --surface: #ffffff;
   --sunken: #e4eaf0;
   --line: #d5dde6;
-  --line-strong: #a9b6c6;
+  --line-strong: #8795a9;
   --ink: #15213b;
   --muted: #4d5b75;
   --faint: #67748c;
@@ -41,7 +41,7 @@
     --surface: #18223a;
     --sunken: #22304d;
     --line: #2b3a59;
-    --line-strong: #4a5d84;
+    --line-strong: #5c709a;
     --ink: #e8edf7;
     --muted: #a9b6cf;
     --faint: #8896b3;
@@ -112,6 +112,12 @@
   }
   button {
     touch-action: manipulation;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-spin,
+    .animate-pulse {
+      animation: none !important;
+    }
   }
 }
 
@@ -192,6 +198,10 @@ dialog::backdrop {
 @media (prefers-color-scheme: dark) {
   .maplibregl-map .maplibregl-ctrl-attrib-button {
     background-color: transparent;
+    filter: invert(1);
+  }
+  .maplibregl-map .maplibregl-ctrl-zoom-in,
+  .maplibregl-map .maplibregl-ctrl-zoom-out {
     filter: invert(1);
   }
 }

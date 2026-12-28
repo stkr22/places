@@ -28,7 +28,6 @@
     "@playwright/test": "^1.66.0",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/babel__core": "^7.20.5",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",

@@ -94,8 +94,10 @@ test('photos can be added, looked at and deleted', async ({ page, api, tag }) =>
 test('photos can be arranged, and the first one is the cover', async ({ page, api, tag }) => {
   const { id } = await api.place({ name: `Arranged ${tag}` });
   for (const caption of ['One', 'Two', 'Three']) {
-    const multipart = { file: { name: 'a.png', mimeType: 'image/png', buffer: PNG }, caption };
-    expect((await page.request.post(`/api/v1/places/${id}/photos`, { multipart, headers: { 'X-Requested-With': 'places' } })).status()).toBe(201);
+    const multipart = { file: { name: 'a.png', mimeType: 'image/png', buffer: PNG } };
+    const headers = { 'X-Requested-With': 'places' };
+    const photo = (await (await page.request.post(`/api/v1/places/${id}/photos`, { multipart, headers })).json()) as { id: string };
+    expect((await page.request.patch(`/api/v1/photos/${photo.id}`, { data: { caption }, headers })).ok()).toBe(true);
   }
   const captions = async () => (await api.get<{ photos: { caption: string }[] }>(`/places/${id}`)).photos.map(({ caption }) => caption);
   await page.goto(`/places/${id}`);

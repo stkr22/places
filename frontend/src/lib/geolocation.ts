@@ -8,7 +8,7 @@ export interface Point {
   lon: number;
 }
 
-export interface Geolocation {
+interface Geolocation {
   status: 'off' | 'waiting' | 'on' | 'denied' | 'unavailable';
   position?: Point & { accuracy: number };
   /** Follows the position in coarse steps, so that a search doesn't rerun with every metre walked. */

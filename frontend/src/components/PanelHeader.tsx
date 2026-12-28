@@ -5,9 +5,10 @@ import { useLocation, useNavigate } from 'react-router';
 /** Goes back in history, or to `fallback` if the page was opened directly. */
 export function useGoBack(fallback: string): () => void {
   const navigate = useNavigate();
-  const { key, search } = useLocation();
+  const { search } = useLocation();
   return () => {
-    if (key === 'default') void navigate({ pathname: fallback, search }, { replace: true });
+    // Not the key of the location, which also changes when a page replaces itself.
+    if (!(window.history.state as { idx?: number } | null)?.idx) void navigate({ pathname: fallback, search }, { replace: true });
     else void navigate(-1);
   };
 }

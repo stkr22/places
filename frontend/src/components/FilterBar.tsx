@@ -68,20 +68,23 @@ function Toggle({ icon: Icon, label, on, onToggle }: { icon: typeof Heart; label
 function SearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [text, setText] = useState(value);
   const [known, setKnown] = useState(value);
-  // The URL changed from elsewhere, for example by going back.
+  // On its way to the URL, which arrives there some renders later. What is typed meanwhile must stay.
+  const [sent, setSent] = useState<string>();
   if (value !== known) {
     setKnown(value);
-    setText(value);
+    setSent(undefined);
+    // The URL changed from elsewhere, for example by going back.
+    if (value !== sent) setText(value);
   }
   const commit = useEffectEvent((next: string) => {
-    setKnown(next);
+    setSent(next);
     onChange(next);
   });
   useEffect(() => {
-    if (text === known) return;
+    if (text === known || text === sent) return;
     const timer = setTimeout(() => commit(text), 250);
     return () => clearTimeout(timer);
-  }, [text, known]);
+  }, [text, known, sent]);
 
   return (
     <div role="search" className="relative">

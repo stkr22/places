@@ -1,9 +1,11 @@
 // A sheet from the bottom on phones, a centred window on desktop. The native
 // element brings focus handling, Escape and the backdrop.
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
+
+import { useModal } from '../../lib/openDialogs';
 
 interface DialogProps {
   title: string;
@@ -14,22 +16,25 @@ interface DialogProps {
 
 export function Dialog({ title, onClose, children, footer }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+  // A selection of text that ends on the backdrop is no click on it.
+  const pressedBackdrop = useRef(false);
+  useModal(ref);
   return (
     <dialog
       ref={ref}
       aria-label={title}
       className="m-0 mt-auto flex max-h-[88dvh] w-full max-w-none flex-col rounded-t-2xl bg-surface p-0 shadow-sheet transition-transform duration-200 starting:translate-y-8 motion-reduce:transition-none md:m-auto md:max-w-lg md:rounded-2xl"
       onCancel={(event) => {
+        // React also passes on the event of a question that was opened from this dialog.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}
+      onPointerDown={(event) => {
+        pressedBackdrop.current = event.target === ref.current;
+      }}
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        if (event.target === ref.current && pressedBackdrop.current) onClose();
       }}
     >
       <header className="flex items-center justify-between gap-2 py-3 pl-5 pr-2">
@@ -53,12 +58,15 @@ export function DeleteButton({
   detail,
   onConfirm,
   iconOnly,
+  subject,
 }: {
   label: string;
   question: string;
   detail?: string;
   onConfirm: () => Promise<unknown>;
   iconOnly?: ReactNode;
+  /** Tells buttons with the same label apart, for screen readers. */
+  subject?: string;
 }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,18 +84,23 @@ export function DeleteButton({
     setBusy(false);
   };
 
+  // It can't be stopped any more, so closing the question would pretend something.
+  const keep = () => {
+    if (!busy) setAsking(false);
+  };
+
   return (
     <>
-      <button type="button" aria-label={iconOnly ? label : undefined} className={iconOnly ? 'btn-icon' : 'btn-danger'} onClick={() => setAsking(true)}>
+      <button type="button" aria-label={iconOnly ? [label, subject].filter(Boolean).join(' ') : undefined} className={iconOnly ? 'btn-icon' : 'btn-danger'} onClick={() => setAsking(true)}>
         {iconOnly ?? label}
       </button>
       {asking && (
         <Dialog
           title={question}
-          onClose={() => setAsking(false)}
+          onClose={keep}
           footer={
             <>
-              <button type="button" className="btn-secondary" onClick={() => setAsking(false)}>
+              <button type="button" className="btn-secondary" disabled={busy} onClick={keep}>
                 Keep
               </button>
               <button type="button" className="btn-primary bg-danger text-surface hover:bg-danger" disabled={busy} onClick={() => void confirm()}>

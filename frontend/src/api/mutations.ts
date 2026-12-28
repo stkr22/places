@@ -58,7 +58,7 @@ export const orderPhotos = (placeId: string, photoIds: string[]) =>
   write<void>('PUT', `/api/v1/places/${placeId}/photos/order`, { photo_ids: photoIds });
 export const deletePhoto = (id: string) => write<void>('DELETE', `/api/v1/photos/${id}`);
 
-export interface CategoryInput {
+interface CategoryInput {
   name: string;
   icon: string;
   color: string;

@@ -51,6 +51,5 @@ export const test = base.extend<{ api: Api; tag: string }>({
   },
   api: async ({ page }, use) => use(new Api(page)),
   // A word that only this test's places contain, to find them among those of other tests.
-  // eslint-disable-next-line no-empty-pattern
   tag: async ({}, use, info) => use(`t${info.testId.replace(/[^a-z0-9]/g, '').slice(-8)}${info.project.name}${info.retry}`),
 });

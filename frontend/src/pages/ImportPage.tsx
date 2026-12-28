@@ -11,6 +11,7 @@ import type { Candidate, CategoryRead, ImportEntry, ImportPreview } from '../api
 import { useToast } from '../components/Toast';
 import { Stars } from '../components/ui/Stars';
 import { formatDay, plural } from '../lib/format';
+import { useTitle } from '../lib/useTitle';
 import { useUnsaved } from '../lib/useUnsaved';
 
 interface Row {
@@ -28,6 +29,7 @@ interface Row {
 export function ImportPage() {
   const navigate = useNavigate();
   const { notify } = useToast();
+  useTitle('Import from Google');
   const { data: categories = [] } = useQuery(categoriesQuery);
   const [preview, setPreview] = useState<ImportPreview>();
   const [rows, setRows] = useState<Row[]>([]);
@@ -77,7 +79,8 @@ export function ImportPage() {
     return () => {
       current = false;
     };
-  }, [next]);
+    // The entry as well: another file may be chosen while the same row is looked up.
+  }, [next, rows[next]?.entry]);
 
   const { question, release } = useUnsaved(rows.length > 0);
   const unanswered = rows.filter((row) => row.failed);
@@ -109,10 +112,12 @@ export function ImportPage() {
       ),
     onSuccess: (result) => {
       notify(`${plural(result.places_added, 'place')} added${result.unchanged > 0 ? `, ${result.unchanged} already known` : ''}`);
-      release();
-      void navigate('/');
     },
   });
+  const leave = () => {
+    release();
+    void navigate('/');
+  };
 
   return (
     <>
@@ -187,7 +192,7 @@ export function ImportPage() {
             ))}
           </ul>
           <div className="sticky bottom-0 -mx-5 bg-canvas px-5 py-3">
-            <button type="button" className="btn-primary w-full" disabled={chosen.length === 0 || next >= 0 || store.isPending} onClick={() => store.mutate()}>
+            <button type="button" className="btn-primary w-full" disabled={chosen.length === 0 || next >= 0 || store.isPending} onClick={() => store.mutate(undefined, { onSuccess: leave })}>
               {store.isPending ? 'Importing' : `Import ${plural(chosen.length, 'place')}`}
             </button>
           </div>

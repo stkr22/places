@@ -114,10 +114,10 @@ export function Sheet({ stop, onStop, header, children, contentKey }: Props) {
       <div
         key={contentKey}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-        style={{ paddingBottom: stop === 'full' ? 0 : OFFSETS[stop] }}
       >
         {children}
       </div>
+      <div className="shrink-0" style={{ height: OFFSETS[stop] }} />
     </div>
   );
 }

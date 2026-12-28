@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { closestCenter, DndContext } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useMutation } from '@tanstack/react-query';
 import { GripVertical } from 'lucide-react';
@@ -9,6 +9,7 @@ import { GripVertical } from 'lucide-react';
 import { orderPhotos } from '../api/mutations';
 import type { PhotoRead } from '../api/types';
 import { thumbnailUrl } from '../lib/images';
+import { announceSorting, useSortSensors } from '../lib/sortable';
 import { Dialog } from './ui/Dialog';
 
 /** Saves every move at once, like the order of a collection. */
@@ -24,7 +25,7 @@ export function PhotoOrderDialog({ placeId, photos, onClose }: { placeId: string
     mutationFn: (next: PhotoRead[]) => orderPhotos(placeId, next.map(({ id }) => id)),
     onError: () => setShown(photos),
   });
-  const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  const sensors = useSortSensors();
   const move = (from: number, to: number) => {
     const next = arrayMove(shown, from, to);
     setShown(next);
@@ -41,7 +42,7 @@ export function PhotoOrderDialog({ placeId, photos, onClose }: { placeId: string
   return (
     <Dialog title="Arrange photos" onClose={onClose}>
       <p className="mb-3 text-muted">The first photo is the cover. Lists and collections show it too.</p>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} accessibility={{ announcements: announceSorting(new Map(shown.map(({ id, caption }, index) => [id, caption || `Photo ${index + 1}`]))) }} onDragEnd={onDragEnd}>
         <SortableContext items={shown.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
           <ol aria-label="Photos in order" className="-mx-2 divide-y divide-line">
             {shown.map((photo, index) => (

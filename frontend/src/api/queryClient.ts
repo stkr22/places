@@ -44,6 +44,9 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       retry: 1,
+      // By default, requests wait silently while the browser says it is offline. Failing at once tells the user.
+      networkMode: 'always',
     },
+    mutations: { networkMode: 'always' },
   },
 });

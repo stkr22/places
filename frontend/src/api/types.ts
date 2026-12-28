@@ -14,7 +14,6 @@ export type PlaceRead = Schemas['PlaceRead'];
 export type SimilarPlace = Schemas['SimilarPlace'];
 export type SearchResponse = Schemas['SearchResponse'];
 export type TravelInfo = Schemas['TravelInfo'];
-export type HoursInUse = Schemas['HoursInUse'];
 export type HoursVersion = Schemas['HoursVersion'];
 export type UnclearMatch = Schemas['UnclearMatch'];
 export type OpeningHours = Schemas['OpeningHours-Output'];

@@ -26,16 +26,20 @@ import { formatDay, plural } from '../lib/format';
 import { formatRanges, hasHours, weekdayIn } from '../lib/hours';
 import { imageUrl } from '../lib/images';
 import { formatMoney } from '../lib/money';
+import { useTitle } from '../lib/useTitle';
+import { useUnsaved } from '../lib/useUnsaved';
 
 export function PlacePage() {
   const { id = '' } = useParams();
   const { data: place } = useSuspenseQuery(placeQuery(id));
+  useTitle(place.name);
   const { search, state } = useLocation();
   const goBack = useGoBack('/');
   const [photoId, setPhotoId] = useState<string>();
   const [dialog, setDialog] = useState<'share' | 'collections' | 'review' | 'photos' | undefined>((state as { review?: boolean } | null)?.review && place.review.length > 0 ? 'review' : undefined);
   const upload = useUpload(place.id);
   const [failed, setFailed] = useState<FailedUpload[]>([]);
+  const { question } = useUnsaved(upload.isPending || failed.length > 0, { saving: upload.isPending, text: 'Photos that couldn’t be uploaded will be lost.' });
   const sendPhotos = (files: File[], keep: FailedUpload[]) => upload.mutate(files, { onSuccess: (missing) => setFailed([...keep, ...missing]) });
   const tags = [...place.tags, ...place.provider_tags];
   const needsReview = place.review.length > 0;
@@ -44,6 +48,7 @@ export function PlacePage() {
 
   return (
     <article className="flex min-h-full flex-col">
+      {question}
       <div className={`relative ${cover ? '' : 'h-16'}`}>
         {cover && (
           <button type="button" aria-label="Open the cover photo" className="block w-full" onClick={() => setPhotoId(cover.id)}>
@@ -96,20 +101,8 @@ export function PlacePage() {
               OpenStreetMap lists it as closed for good
             </p>
           )}
-          {tags.length > 0 && (
-            <ul aria-label="Tags" className="mt-3 flex flex-wrap gap-1.5">
-              {tags.map((tag) => (
-                <li key={tag}>
-                  <Link to={{ pathname: '/', search: new URLSearchParams({ tag }).toString() }} className="inline-flex min-h-8 items-center rounded-full bg-accent-soft px-3 text-[0.95rem]">
-                    {tag}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          {tags.length > 0 && <TagLinks key={place.id} tags={tags} />}
         </header>
-
-        <PlaceCollections place={place} onMore={() => setDialog('collections')} />
 
         {place.notes && <p className="whitespace-pre-wrap break-words border-l-4 border-plate pl-4 text-lg leading-snug">{place.notes}</p>}
 
@@ -132,6 +125,8 @@ export function PlacePage() {
         )}
 
         <Practical place={place} />
+
+        <PlaceCollections place={place} onMore={() => setDialog('collections')} />
 
         <section>
           <h2 className="section-title mb-2">Open in</h2>
@@ -193,6 +188,31 @@ export function PlacePage() {
       {dialog === 'review' && <ReviewDialog place={place} onClose={() => setDialog(undefined)} />}
       {dialog === 'collections' && <CollectionDialog place={place} onClose={() => setDialog(undefined)} />}
     </article>
+  );
+}
+
+const TAGS_SHOWN = 6;
+
+/** Some places have more than a dozen, which would push the opening hours off the screen. */
+function TagLinks({ tags }: { tags: string[] }) {
+  const [all, setAll] = useState(tags.length <= TAGS_SHOWN + 1);
+  return (
+    <ul aria-label="Tags" className="mt-3 flex flex-wrap gap-1.5">
+      {(all ? tags : tags.slice(0, TAGS_SHOWN)).map((tag) => (
+        <li key={tag}>
+          <Link to={{ pathname: '/', search: new URLSearchParams({ tag }).toString() }} className="inline-flex min-h-8 items-center rounded-full bg-accent-soft px-3 text-[0.95rem]">
+            {tag}
+          </Link>
+        </li>
+      ))}
+      {!all && (
+        <li>
+          <button type="button" aria-label="Show all tags" className="inline-flex min-h-8 items-center rounded-full border border-line px-3 text-[0.95rem] text-muted" onClick={() => setAll(true)}>
+            {tags.length - TAGS_SHOWN} more
+          </button>
+        </li>
+      )}
+    </ul>
   );
 }
 
