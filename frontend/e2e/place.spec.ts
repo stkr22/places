@@ -91,6 +91,39 @@ test('photos can be added, looked at and deleted', async ({ page, api, tag }) =>
   await expect(page.getByRole('button', { name: 'Open the cover photo' })).toBeHidden();
 });
 
+test('photos can be arranged, and the first one is the cover', async ({ page, api, tag }) => {
+  const { id } = await api.place({ name: `Arranged ${tag}` });
+  for (const caption of ['One', 'Two', 'Three']) {
+    const multipart = { file: { name: 'a.png', mimeType: 'image/png', buffer: PNG }, caption };
+    expect((await page.request.post(`/api/v1/places/${id}/photos`, { multipart, headers: { 'X-Requested-With': 'places' } })).status()).toBe(201);
+  }
+  const captions = async () => (await api.get<{ photos: { caption: string }[] }>(`/places/${id}`)).photos.map(({ caption }) => caption);
+  await page.goto(`/places/${id}`);
+  await page.getByRole('button', { name: 'Arrange' }).click();
+  const entries = page.getByRole('list', { name: 'Photos in order' }).getByRole('listitem');
+  await expect(entries).toContainText(['One', 'Two', 'Three']);
+
+  await entries.filter({ hasText: 'Three' }).getByRole('button', { name: 'Use as cover' }).click();
+  await expect(entries.first()).toContainText('ThreeCover');
+  await expect.poll(captions).toEqual(['Three', 'One', 'Two']);
+
+  await page.getByRole('button', { name: 'Move photo 1' }).focus();
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Space');
+  await expect.poll(captions).toEqual(['One', 'Three', 'Two']);
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('button', { name: 'Two', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: 'Photos' });
+  await viewer.getByRole('button', { name: 'Use as cover' }).click();
+  await expect(viewer.getByRole('button', { name: 'Cover photo' })).toBeDisabled();
+  await expect(viewer.getByLabel('Caption')).toHaveValue('Two');
+  expect(await captions()).toEqual(['Two', 'One', 'Three']);
+});
+
 test('deleting asks first', async ({ page, api, tag }) => {
   const { id } = await api.place({ name: `Gone ${tag}` });
   await page.goto(`/places/${id}/edit`);

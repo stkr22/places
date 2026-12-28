@@ -66,11 +66,12 @@ async def test_cover_visit_and_deletion(client: httpx.AsyncClient, add_place: Ad
     visit = (await client.post(f"{path}/visits", json={})).json()
     first = (await upload(client, place["id"], picture(), visit_id=visit["id"], caption="Pasta")).json()
     second = (await upload(client, place["id"], picture())).json()
-    assert (first["is_cover"], second["is_cover"], first["caption"]) == (True, False, "Pasta")
-    await client.patch(f"/api/v1/photos/{second['id']}", json={"is_cover": True})
+    assert first["caption"] == "Pasta"
+    assert (await client.get(path)).json()["cover_photo_id"] == first["id"]
+    await client.put(f"{path}/photos/order", json={"photo_ids": [second["id"], first["id"]]})
     read = (await client.get(path)).json()
     assert read["cover_photo_id"] == second["id"]
-    assert [photo["is_cover"] for photo in read["photos"]] == [True, False]
+    assert [photo["id"] for photo in read["photos"]] == [second["id"], first["id"]]
     assert read["visits"][0]["photo_ids"] == [first["id"]]
 
     await client.delete(f"/api/v1/visits/{visit['id']}")
@@ -80,6 +81,28 @@ async def test_cover_visit_and_deletion(client: httpx.AsyncClient, add_place: Ad
     assert len(list(photo_dir.iterdir())) == 2
     await client.delete(path)
     assert list(photo_dir.iterdir()) == []
+
+
+async def test_photos_keep_the_given_order(client: httpx.AsyncClient, add_place: AddPlace) -> None:
+    place, other = await add_place("A"), await add_place("B")
+    path = f"/api/v1/places/{place['id']}"
+    a, b, c = [(await upload(client, place["id"], picture())).json()["id"] for _ in range(3)]
+
+    async def order(*photo_ids: str) -> int:
+        return (await client.put(f"{path}/photos/order", json={"photo_ids": photo_ids})).status_code
+
+    async def shown() -> list[str]:
+        return [photo["id"] for photo in (await client.get(path)).json()["photos"]]
+
+    # Those left out follow as they were, such as one just added on another device.
+    assert (await order(c), await shown()) == (204, [c, a, b])
+    assert (await order(b, c, a), await shown()) == (204, [b, c, a])
+    await client.delete(f"/api/v1/photos/{b}")
+    added = (await upload(client, place["id"], picture())).json()["id"]
+    assert await shown() == [c, a, added]
+
+    foreign = (await upload(client, other["id"], picture())).json()["id"]
+    assert (await order(a, foreign), await order(b), await shown()) == (400, 400, [c, a, added])
 
 
 async def test_photo_cannot_join_a_visit_elsewhere(client: httpx.AsyncClient, add_place: AddPlace) -> None:

@@ -10,4 +10,9 @@ class PhotoUpdate(Schema):
 
     caption: ShortText = ""
     visit_id: uuid.UUID | None = None
-    is_cover: bool = False
+
+
+class PhotoOrder(Schema):
+    """Photos of a place in order. The first one is the cover."""
+
+    photo_ids: list[uuid.UUID]

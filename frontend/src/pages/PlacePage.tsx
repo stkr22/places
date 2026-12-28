@@ -12,6 +12,7 @@ import type { HoursVersion, PlaceRead, VisitRead } from '../api/types';
 import { CollectionDialog } from '../components/CollectionDialog';
 import { Origin, Week } from '../components/HoursWeek';
 import { useGoBack } from '../components/PanelHeader';
+import { PhotoOrderDialog } from '../components/PhotoOrderDialog';
 import { FailedUploads, Lightbox, PhotoButtons, PhotoStrip, useUpload } from '../components/Photos';
 import type { FailedUpload } from '../components/Photos';
 import { ReviewDialog } from '../components/ReviewDialog';
@@ -31,13 +32,13 @@ export function PlacePage() {
   const { search, state } = useLocation();
   const goBack = useGoBack('/');
   const [photoId, setPhotoId] = useState<string>();
-  const [dialog, setDialog] = useState<'share' | 'collections' | 'review' | undefined>((state as { review?: boolean } | null)?.review && place.review.length > 0 ? 'review' : undefined);
+  const [dialog, setDialog] = useState<'share' | 'collections' | 'review' | 'photos' | undefined>((state as { review?: boolean } | null)?.review && place.review.length > 0 ? 'review' : undefined);
   const upload = useUpload(place.id);
   const [failed, setFailed] = useState<FailedUpload[]>([]);
   const sendPhotos = (files: File[], keep: FailedUpload[]) => upload.mutate(files, { onSuccess: (missing) => setFailed([...keep, ...missing]) });
   const tags = [...place.tags, ...place.provider_tags];
   const needsReview = place.review.length > 0;
-  const cover = place.photos.find((photo) => photo.is_cover);
+  const cover = place.photos[0];
 
   return (
     <article className="flex min-h-full flex-col">
@@ -135,7 +136,14 @@ export function PlacePage() {
         </section>
 
         <section>
-          <h2 className="section-title mb-2">Photos</h2>
+          <div className="mb-2 flex min-h-11 items-center justify-between gap-2">
+            <h2 className="section-title">Photos</h2>
+            {place.photos.length > 1 && (
+              <button type="button" className="btn-secondary" onClick={() => setDialog('photos')}>
+                Arrange
+              </button>
+            )}
+          </div>
           {place.photos.length > 0 && (
             <div className="-mx-5 mb-3 pl-5">
               <PhotoStrip photos={place.photos} onOpen={setPhotoId} />
@@ -171,7 +179,8 @@ export function PlacePage() {
         </button>
       </div>
 
-      {photoId && <Lightbox photos={place.photos} startId={photoId} onClose={() => setPhotoId(undefined)} />}
+      {photoId && <Lightbox placeId={place.id} photos={place.photos} startId={photoId} onClose={() => setPhotoId(undefined)} />}
+      {dialog === 'photos' && <PhotoOrderDialog placeId={place.id} photos={place.photos} onClose={() => setDialog(undefined)} />}
       {dialog === 'share' && <SharePlaceDialog place={place} onClose={() => setDialog(undefined)} />}
       {dialog === 'review' && <ReviewDialog place={place} onClose={() => setDialog(undefined)} />}
       {dialog === 'collections' && <CollectionDialog place={place} onClose={() => setDialog(undefined)} />}

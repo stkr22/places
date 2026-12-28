@@ -18,7 +18,8 @@ class Photo(SQLModel, table=True):
     place_id: uuid.UUID = Field(foreign_key="places.id", ondelete="CASCADE", index=True)
     visit_id: uuid.UUID | None = Field(default=None, foreign_key="visits.id", ondelete="SET NULL")
     caption: str = ""
-    is_cover: bool = False
+    # The first photo of a place is its cover. Deleting one leaves a gap, so only the order means anything.
+    position: int = 0
     width: int
     height: int
     created_at: datetime = Field(default_factory=utcnow, sa_column=Column(utc_datetime_type(), nullable=False))

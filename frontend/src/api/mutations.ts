@@ -51,8 +51,11 @@ export function uploadPhoto(placeId: string, file: Blob, visitId?: string): Prom
   if (visitId) form.set('visit_id', visitId);
   return api<PhotoRead>(`/api/v1/places/${placeId}/photos`, { method: 'POST', body: form });
 }
-export const updatePhoto = (id: string, input: { caption?: string; is_cover?: boolean }) =>
+export const updatePhoto = (id: string, input: { caption: string }) =>
   write<PhotoRead>('PATCH', `/api/v1/photos/${id}`, input);
+/** The first one is the cover. */
+export const orderPhotos = (placeId: string, photoIds: string[]) =>
+  write<void>('PUT', `/api/v1/places/${placeId}/photos/order`, { photo_ids: photoIds });
 export const deletePhoto = (id: string) => write<void>('DELETE', `/api/v1/photos/${id}`);
 
 export interface CategoryInput {

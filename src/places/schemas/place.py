@@ -156,7 +156,6 @@ class PhotoRead(BaseModel):
     place_id: uuid.UUID
     visit_id: uuid.UUID | None
     caption: str
-    is_cover: bool
     width: int
     height: int
 

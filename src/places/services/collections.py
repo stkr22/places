@@ -25,7 +25,7 @@ def list_collections(catalog: Catalog) -> list[CollectionSummary]:
 
 def _summary(catalog: Catalog, collection: Collection) -> CollectionSummary:
     place_ids = catalog.places_within(collection.id)
-    covers = [photo.id for place_id in place_ids for photo in catalog.places[place_id].photos if photo.is_cover]
+    covers = [photo.id for place_id in place_ids for photo in catalog.places[place_id].photos[:1]]
     return CollectionSummary(
         id=collection.id,
         name=collection.name,

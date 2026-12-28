@@ -309,6 +309,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/places/{place_id}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order
+         * @description Put the photos of a place in order. The first one is its cover.
+         */
+        put: operations["order_api_v1_places__place_id__photos_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/photos/{photo_id}": {
         parameters: {
             query?: never;
@@ -328,7 +348,7 @@ export interface paths {
         head?: never;
         /**
          * Update
-         * @description Change the caption or the visit, or make it the cover.
+         * @description Change the caption or the visit.
          */
         patch: operations["update_api_v1_photos__photo_id__patch"];
         trace?: never;
@@ -1570,6 +1590,14 @@ export interface components {
             alternatives: string[];
         };
         /**
+         * PhotoOrder
+         * @description Photos of a place in order. The first one is the cover.
+         */
+        PhotoOrder: {
+            /** Photo Ids */
+            photo_ids: string[];
+        };
+        /**
          * PhotoRead
          * @description A photo. The files are at /api/v1/photos/{id}/image and /thumbnail.
          */
@@ -1588,8 +1616,6 @@ export interface components {
             visit_id: string | null;
             /** Caption */
             caption: string;
-            /** Is Cover */
-            is_cover: boolean;
             /** Width */
             width: number;
             /** Height */
@@ -1607,11 +1633,6 @@ export interface components {
             caption: string;
             /** Visit Id */
             visit_id?: string | null;
-            /**
-             * Is Cover
-             * @default false
-             */
-            is_cover: boolean;
         };
         /**
          * PlaceCreate
@@ -3094,6 +3115,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PhotoRead"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_api_v1_places__place_id__photos_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

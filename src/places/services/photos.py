@@ -4,10 +4,11 @@ import asyncio
 import io
 import uuid
 import warnings
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlmodel import col, select, update
+from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from places.db import begin_write
@@ -33,7 +34,7 @@ _decoder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="photo")
 async def add_photo(
     session: AsyncSession, place_id: uuid.UUID, content: bytes, *, visit_id: uuid.UUID | None = None, caption: str = ""
 ) -> Photo:
-    """Store a photo. The first one of a place becomes its cover."""
+    """Store a photo, after those the place already has."""
     await get_place(session, place_id)
     await _require_visit_of(session, visit_id, place_id)
     photo_id = uuid.uuid4()
@@ -50,42 +51,47 @@ async def add_photo(
 
 async def _store(session: AsyncSession, photo: Photo) -> Photo:
     await begin_write(session)
-    has_cover = select(Photo.id).where(Photo.place_id == photo.place_id, Photo.is_cover)
-    photo.is_cover = (await session.exec(has_cover)).first() is None
+    last = (await session.exec(select(func.max(Photo.position)).where(Photo.place_id == photo.place_id))).one()
+    photo.position = 0 if last is None else last + 1
     session.add(photo)
     await session.commit()
     return photo
 
 
 async def update_photo(session: AsyncSession, photo_id: uuid.UUID, data: PhotoUpdate) -> Photo:
-    """Change caption or visit, or make it the cover."""
+    """Change caption or visit."""
     await begin_write(session)
     photo = await get_photo(session, photo_id)
     changes = data.model_dump(exclude_unset=True)
     if "visit_id" in changes:
         await _require_visit_of(session, changes["visit_id"], photo.place_id)
-    if changes.pop("is_cover", False):
-        others = update(Photo).where(col(Photo.place_id) == photo.place_id).values(is_cover=False)
-        await session.exec(others)
-        photo.is_cover = True
     photo.sqlmodel_update(changes)
     session.add(photo)
     await session.commit()
     return photo
 
 
+async def order_photos(session: AsyncSession, place_id: uuid.UUID, photo_ids: Sequence[uuid.UUID]) -> None:
+    """Put these photos of a place first, in this order.
+
+    The others follow as they were: one may have been added elsewhere since the order was read.
+    """
+    await begin_write(session)
+    await get_place(session, place_id)
+    query = select(Photo).where(Photo.place_id == place_id).order_by(col(Photo.position))
+    photos = {photo.id: photo for photo in (await session.exec(query)).all()}
+    if not photos.keys() >= set(photo_ids):
+        raise InvalidRequestError("One of these photos doesn't exist (any more)")
+    for position, photo_id in enumerate(dict.fromkeys([*photo_ids, *photos])):
+        photos[photo_id].position = position
+    await session.commit()
+
+
 async def delete_photo(session: AsyncSession, photo_id: uuid.UUID) -> None:
-    """Delete a photo; the oldest remaining one takes over as cover."""
+    """Delete a photo."""
     await begin_write(session)
     photo = await get_photo(session, photo_id)
     await session.delete(photo)
-    await session.flush()
-    if photo.is_cover:
-        remaining = select(Photo).where(Photo.place_id == photo.place_id).order_by(col(Photo.created_at))
-        successor = (await session.exec(remaining)).first()
-        if successor is not None:
-            successor.is_cover = True
-            session.add(successor)
     await session.commit()
     await photo_files.remove([photo_id])
 

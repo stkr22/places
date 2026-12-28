@@ -338,7 +338,7 @@ class Catalog:
     def _summary_fields(entry: PlaceEntry) -> dict[str, Any]:
         place = entry.place
         hours = entry.hours_in_use
-        cover = next((photo for photo in entry.photos if photo.is_cover), None)
+        cover = next(iter(entry.photos), None)
         return {
             "id": place.id,
             "name": place.name,
@@ -401,7 +401,7 @@ async def _load(session: AsyncSession, user_id: uuid.UUID) -> Catalog:
         visits[rating.visit_id].ratings.append(rating)
     for dish in sorted(await _all(session, Dish), key=lambda dish: dish.position):
         visits[dish.visit_id].dishes.append(dish)
-    for photo in sorted(await _all(session, Photo), key=lambda photo: (not photo.is_cover, photo.created_at)):
+    for photo in sorted(await _all(session, Photo), key=lambda photo: photo.position):
         places[photo.place_id].photos.append(photo)
         if photo.visit_id is not None:
             visits[photo.visit_id].photo_ids.append(photo.id)

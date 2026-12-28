@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Camera, ChevronLeft, ChevronRight, ImagePlus, LoaderCircle, Trash2, X } from 'lucide-react';
 
 import { ApiError } from '../api/client';
-import { deletePhoto, refreshPlaces, updatePhoto, uploadPhoto } from '../api/mutations';
+import { deletePhoto, orderPhotos, refreshPlaces, updatePhoto, uploadPhoto } from '../api/mutations';
 import type { PhotoRead } from '../api/types';
 import { plural } from '../lib/format';
 import { imageUrl, shrink, thumbnailUrl } from '../lib/images';
@@ -142,11 +142,15 @@ export function PhotoStrip({ photos, onOpen, className = 'h-32' }: { photos: Pho
   );
 }
 
-export function Lightbox({ photos, startId, onClose }: { photos: PhotoRead[]; startId: string; onClose: () => void }) {
+export function Lightbox({ placeId, photos, startId, onClose }: { placeId: string; photos: PhotoRead[]; startId: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLUListElement>(null);
   const [index, setIndex] = useState(() => Math.max(photos.findIndex(({ id }) => id === startId), 0));
   const photo = photos[Math.min(index, photos.length - 1)];
+
+  const cover = useMutation({ mutationFn: (id: string) => orderPhotos(placeId, [id]) });
+  const coverId = photos[0]?.id;
+  const knownCover = useRef(coverId);
 
   useEffect(() => {
     const element = dialog.current;
@@ -155,6 +159,13 @@ export function Lightbox({ photos, startId, onClose }: { photos: PhotoRead[]; st
     return () => element?.close();
     // Only on opening; afterwards the strip's own scrolling leads.
   }, []);
+
+  useEffect(() => {
+    if (knownCover.current === coverId) return;
+    knownCover.current = coverId;
+    // The photo shown has just moved to the front. Only now that it's there can the strip follow.
+    strip.current?.scrollTo({ left: 0, behavior: 'instant' });
+  }, [coverId]);
 
   if (!photo) return null;
   const step = (by: number) => strip.current?.children[index + by]?.scrollIntoView({ block: 'nearest', inline: 'start' });
@@ -217,7 +228,7 @@ export function Lightbox({ photos, startId, onClose }: { photos: PhotoRead[]; st
         {index > 0 && <Arrow side="left" onClick={() => step(-1)} />}
         {index < photos.length - 1 && <Arrow side="right" onClick={() => step(1)} />}
       </div>
-      <PhotoDetails key={photo.id} photo={photo} />
+      <PhotoDetails key={photo.id} photo={photo} isCover={photo.id === coverId} busy={cover.isPending} onCover={() => cover.mutate(photo.id)} />
     </dialog>
   );
 }
@@ -236,9 +247,9 @@ function Arrow({ side, onClick }: { side: 'left' | 'right'; onClick: () => void 
   );
 }
 
-function PhotoDetails({ photo }: { photo: PhotoRead }) {
+function PhotoDetails({ photo, isCover, busy, onCover }: { photo: PhotoRead; isCover: boolean; busy: boolean; onCover: () => void }) {
   const [caption, setCaption] = useState(photo.caption);
-  const change = useMutation({ mutationFn: (input: { caption?: string; is_cover?: boolean }) => updatePhoto(photo.id, input) });
+  const change = useMutation({ mutationFn: (input: { caption: string }) => updatePhoto(photo.id, input) });
   const save = () => {
     if (caption.trim() !== photo.caption) change.mutate({ caption: caption.trim() });
   };
@@ -258,11 +269,11 @@ function PhotoDetails({ photo }: { photo: PhotoRead }) {
       />
       <button
         type="button"
-        disabled={photo.is_cover || change.isPending}
+        disabled={isCover || busy}
         className="min-h-11 rounded-lg bg-white/15 px-4 font-medium disabled:opacity-60"
-        onClick={() => change.mutate({ is_cover: true })}
+        onClick={onCover}
       >
-        {photo.is_cover ? 'Cover photo' : 'Use as cover'}
+        {isCover ? 'Cover photo' : 'Use as cover'}
       </button>
     </div>
   );
