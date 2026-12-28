@@ -85,8 +85,7 @@ async def dev_login(request: Request, session: SessionDep) -> RedirectResponse:
     """Local-only: provision a demo user and set a session cookie, bypassing OIDC.
 
     Guarded by DEV_AUTH_BYPASS; returns 404 when disabled so the route is inert
-    in any real deployment. Reuses a fixed oidc_sub so seeded demo data attaches
-    to this user.
+    in any real deployment. The fixed oidc_sub makes every login the same user.
     """
     settings = get_settings()
     if not settings.DEV_AUTH_BYPASS:
@@ -134,7 +133,7 @@ async def callback(request: Request, session: SessionDep) -> RedirectResponse:
     display_name = claims.get("name") or claims.get("preferred_username")
     if (not email or not display_name) and tokens.get("access_token"):
         # Zitadel only embeds profile claims in the ID token when configured to;
-        # fall back to the userinfo endpoint like the reference project does.
+        # fall back to the userinfo endpoint.
         userinfo = await client.fetch_userinfo(tokens["access_token"])
         email = email or userinfo.get("email")
         display_name = display_name or userinfo.get("name") or userinfo.get("preferred_username")

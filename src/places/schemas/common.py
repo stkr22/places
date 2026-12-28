@@ -1,5 +1,6 @@
 """Types shared by several schemas."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -38,6 +39,16 @@ def _web_address(value: str) -> str:
 
 
 WebAddress = Annotated[str, AfterValidator(_web_address), Field(max_length=2000)]
+
+
+def _with_room(value: datetime) -> datetime:
+    """Refuse the first and last years there are: converting to another time zone would leave the calendar."""
+    if not 1 < value.year < 9999:  # noqa: PLR2004
+        raise ValueError("must be a realistic date")
+    return value
+
+
+Moment = Annotated[datetime, AfterValidator(_with_room)]
 
 
 class Schema(BaseModel):

@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from places.services.hours import is_open
+from places.services.hours import WEEKDAYS, clearly_differ, is_open
 
 BERLIN = "Europe/Berlin"
 BAR = {"fri": [{"open": "20:00", "close": "03:00"}], "sun": [{"open": "10:00", "close": "24:00"}]}
@@ -43,3 +43,25 @@ def test_open_around_the_clock() -> None:
     always = {"mon": [{"open": "00:00", "close": "00:00"}]}
     assert is_open(always, at("2026-07-06T15:00"), BERLIN) is True
     assert is_open(always, at("2026-07-07T00:00"), BERLIN) is False
+
+
+def week(open_: str, close: str) -> dict:
+    return {day: [{"open": open_, "close": close}] for day in WEEKDAYS}
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        (week("09:00", "18:00"), week("09:00", "18:00"), False),
+        (week("09:00", "18:00"), week("08:00", "19:00"), False),
+        (week("09:00", "18:00"), week("09:00", "19:01"), True),
+        # An hour before and an hour after midnight are one stretch, also between Sunday and Monday.
+        (week("09:00", "23:30"), week("09:00", "00:31"), True),
+        (BAR, {**BAR, "sun": [{"open": "10:00", "close": "01:01"}]}, True),
+        (BAR, {**BAR, "sun": [{"open": "10:00", "close": "01:00"}]}, False),
+        (BAR, {**BAR, "sat": [{"open": "10:00", "close": "10:30"}]}, True),
+    ],
+)
+def test_only_clear_differences_count(first: dict, second: dict, expected: bool) -> None:
+    assert clearly_differ(first, second) is expected
+    assert clearly_differ(second, first) is expected

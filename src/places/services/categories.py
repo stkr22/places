@@ -6,6 +6,7 @@ from collections import Counter
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from places.db import begin_write
 from places.models import Category, Place
 from places.schemas.category import CategoryCreate, CategoryRead, CategoryUpdate, TagRead
 from places.services.catalog import Catalog
@@ -28,6 +29,7 @@ def list_tags(catalog: Catalog) -> list[TagRead]:
 
 async def create_category(session: AsyncSession, data: CategoryCreate) -> Category:
     """Add a category."""
+    await begin_write(session)
     await _require_free_name(session, data.name)
     category = Category(**data.model_dump())
     session.add(category)
@@ -37,6 +39,7 @@ async def create_category(session: AsyncSession, data: CategoryCreate) -> Catego
 
 async def update_category(session: AsyncSession, category_id: uuid.UUID, data: CategoryUpdate) -> Category:
     """Change the given fields of a category."""
+    await begin_write(session)
     category = await _get(session, category_id)
     changes = data.model_dump(exclude_unset=True)
     if "name" in changes:
@@ -49,6 +52,7 @@ async def update_category(session: AsyncSession, category_id: uuid.UUID, data: C
 
 async def delete_category(session: AsyncSession, category_id: uuid.UUID) -> None:
     """Delete a category that no place uses."""
+    await begin_write(session)
     category = await _get(session, category_id)
     if (await session.exec(select(Place.id).where(Place.category_id == category_id).limit(1))).first():
         raise ConflictError("Places still use this category. Move them to another one first.")

@@ -1,5 +1,7 @@
+import asyncio
 import io
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -64,9 +66,10 @@ async def test_cover_visit_and_deletion(client: httpx.AsyncClient, add_place: Ad
     place = await add_place()
     path = f"/api/v1/places/{place['id']}"
     visit = (await client.post(f"{path}/visits", json={})).json()
-    first = (await upload(client, place["id"], picture(), visit_id=visit["id"], caption="Pasta")).json()
+    first = (await upload(client, place["id"], picture(), visit_id=visit["id"])).json()
     second = (await upload(client, place["id"], picture())).json()
-    assert first["caption"] == "Pasta"
+    renamed = await client.patch(f"/api/v1/photos/{first['id']}", json={"caption": "Pasta"})
+    assert renamed.json()["caption"] == "Pasta"
     assert (await client.get(path)).json()["cover_photo_id"] == first["id"]
     await client.put(f"{path}/photos/order", json={"photo_ids": [second["id"], first["id"]]})
     read = (await client.get(path)).json()
@@ -130,3 +133,19 @@ async def test_a_huge_upload_is_cut_off_before_the_login(anon_client: httpx.Asyn
     files = {"file": ("p.jpg", b" " * (photos.MAX_UPLOAD_BYTES + 1024 * 1024))}
     url = "/api/v1/places/00000000-0000-4000-8000-000000000000/photos"
     assert (await anon_client.post(url, files=files)).status_code == 413
+
+
+async def test_a_place_deleted_during_the_upload(
+    client: httpx.AsyncClient, add_place: AddPlace, photo_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    place_id = (await add_place())["id"]
+    write = photos._write
+    loop = asyncio.get_running_loop()
+
+    def slow(*args: Any) -> tuple[int, int]:
+        asyncio.run_coroutine_threadsafe(client.delete(f"/api/v1/places/{place_id}"), loop).result(5)
+        return write(*args)
+
+    monkeypatch.setattr(photos, "_write", slow)
+    assert (await upload(client, place_id, picture())).status_code == 404
+    assert list(photo_dir.iterdir()) == []

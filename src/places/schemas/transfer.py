@@ -55,7 +55,7 @@ class ImportRequest(Schema):
     """Confirmed entries, and optionally the collection to put them in."""
 
     items: Annotated[list[ImportItem], Field(min_length=1, max_length=2000)]
-    collection: ShortText = ""
+    collection: Annotated[ShortText, Field(max_length=200)] = ""
 
 
 class ImportResult(BaseModel):

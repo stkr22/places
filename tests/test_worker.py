@@ -1,5 +1,6 @@
 """The worker: matching with cases from the coverage test, and its loop against the real app."""
 
+import asyncio
 import json
 import uuid
 from typing import Any
@@ -12,6 +13,7 @@ from places.auth.store import issue_worker_token
 from places.main import app
 from places.models import User
 from places.schemas.provider import DuePlace
+from places.worker import run
 from places.worker.matching import Entry, choose
 from places.worker.osm import OsmProvider
 from places.worker.provider import ProviderUnavailableError
@@ -151,3 +153,36 @@ async def test_the_loop_fills_the_app_and_a_failure_keeps_the_values(
             await run_batch(api, overpass.provider, 5)
     found = (await client.get(f"/api/v1/places/{place['id']}")).json()
     assert (found["provider_tags"], found["open_now"]) == (["italian"], True)
+
+
+async def test_odd_values_in_osm_are_no_obstacle():
+    showings = ",".join(f"{hour}:00-{hour}:30" for hour in range(10, 20))
+    overpass = Overpass(
+        node(7, name="Kino", amenity="cinema", opening_hours=f"Mo {showings}", check_date="2999-01-01"),
+        node(8, name="Kino", amenity="cinema", check_date="0001-01-01"),
+    )
+    first, second = due_place("node/7"), due_place("node/8")
+    reports = await overpass.provider.check([first, second])
+    hours = reports[first.id].values.opening_hours
+    assert hours and hours.week is None and hours.text.startswith("Mo 10:00")
+    # A date in the future would beat everything a person says.
+    assert reports[first.id].source_date is None and reports[second.id].source_date is None
+
+
+async def test_an_unexpected_error_does_not_end_the_worker(monkeypatch: pytest.MonkeyPatch):
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) == 2:
+            raise asyncio.CancelledError
+
+    async def fail(*_: object) -> bool:
+        raise ValueError("odd")
+
+    monkeypatch.setattr(run, "run_batch", fail)
+    monkeypatch.setattr(run.asyncio, "sleep", sleep)
+    async with httpx.AsyncClient() as nowhere:
+        with pytest.raises(asyncio.CancelledError):
+            await run.run_provider(nowhere, Overpass().provider, batch_size=1, pause=1, poll=1)
+    assert waits[1] > waits[0] >= run.FIRST_BACKOFF_SECONDS

@@ -32,7 +32,7 @@ _decoder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="photo")
 
 
 async def add_photo(
-    session: AsyncSession, place_id: uuid.UUID, content: bytes, *, visit_id: uuid.UUID | None = None, caption: str = ""
+    session: AsyncSession, place_id: uuid.UUID, content: bytes, *, visit_id: uuid.UUID | None = None
 ) -> Photo:
     """Store a photo, after those the place already has."""
     await get_place(session, place_id)
@@ -42,7 +42,7 @@ async def add_photo(
     try:
         return await _store(
             session,
-            Photo(id=photo_id, place_id=place_id, visit_id=visit_id, caption=caption, width=width, height=height),
+            Photo(id=photo_id, place_id=place_id, visit_id=visit_id, width=width, height=height),
         )
     except Exception:
         await photo_files.remove([photo_id])
@@ -51,6 +51,10 @@ async def add_photo(
 
 async def _store(session: AsyncSession, photo: Photo) -> Photo:
     await begin_write(session)
+    # Reading the image took a while, and either may have been deleted since.
+    session.expire_all()
+    await get_place(session, photo.place_id)
+    await _require_visit_of(session, photo.visit_id, photo.place_id)
     last = (await session.exec(select(func.max(Photo.position)).where(Photo.place_id == photo.place_id))).one()
     photo.position = 0 if last is None else last + 1
     session.add(photo)
@@ -59,13 +63,10 @@ async def _store(session: AsyncSession, photo: Photo) -> Photo:
 
 
 async def update_photo(session: AsyncSession, photo_id: uuid.UUID, data: PhotoUpdate) -> Photo:
-    """Change caption or visit."""
+    """Change the caption."""
     await begin_write(session)
     photo = await get_photo(session, photo_id)
-    changes = data.model_dump(exclude_unset=True)
-    if "visit_id" in changes:
-        await _require_visit_of(session, changes["visit_id"], photo.place_id)
-    photo.sqlmodel_update(changes)
+    photo.sqlmodel_update(data.model_dump(exclude_unset=True))
     session.add(photo)
     await session.commit()
     return photo

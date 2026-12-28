@@ -9,7 +9,6 @@ class PhotoUpdate(Schema):
     """Changes to a photo; fields left out stay."""
 
     caption: ShortText = ""
-    visit_id: uuid.UUID | None = None
 
 
 class PhotoOrder(Schema):

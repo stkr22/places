@@ -1,16 +1,24 @@
 """Schemas for searching places. REST and MCP share them, so both have the same filters."""
 
-from datetime import date, datetime
+from datetime import date
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-from places.schemas.common import PRICE_SCALE, Latitude, Longitude, PriceLevel, TravelMode
+from places.schemas.common import PRICE_SCALE, Latitude, Longitude, Moment, PriceLevel, TravelMode
 from places.schemas.place import PlaceSummary
 
 # The limits of the travel-time server.
 MAX_MINUTES = {"transit": 60, "walk": 120, "bike": 120, "car": 120}
+
+
+def _as_list(value: object) -> object:
+    """Accept a single value where a list belongs. Agents often send it that way."""
+    return [value] if isinstance(value, str | int) else value
+
+
+_Loose = BeforeValidator(_as_list)
 
 
 class SortBy(StrEnum):
@@ -33,11 +41,13 @@ class SearchParams(BaseModel):
     text: Annotated[
         str, Field(max_length=200, description="Words in names, addresses, tags, notes, visit notes or dishes.")
     ] = ""
-    category: list[str] = Field(default=[], description="Category names or ids; any of them matches.")
-    tags: list[str] = Field(default=[], description="All of them must match. A cuisine is a tag.")
+    category: Annotated[list[str], _Loose] = Field(
+        default=[], description="Category names or ids; any of them matches."
+    )
+    tags: Annotated[list[str], _Loose] = Field(default=[], description="All of them must match. A cuisine is a tag.")
     collection: str | None = Field(default=None, description="Name or id of a collection.")
     min_rating: float | None = Field(default=None, ge=1, le=5, description="Lowest average rating.")
-    price: list[PriceLevel] = Field(
+    price: Annotated[list[PriceLevel], _Loose] = Field(
         default=[],
         description=f"{PRICE_SCALE} Any of them matches, unknown never.",
     )
@@ -53,7 +63,7 @@ class SearchParams(BaseModel):
     last_visit_before: date | None = None
     last_visit_after: date | None = None
     open_now: bool = Field(default=False, description="Only places that are open now, or at open_at if given.")
-    open_at: datetime | None = Field(
+    open_at: Moment | None = Field(
         default=None, description="Only places open at this time; also the departure time for travel times."
     )
     include_unknown_hours: bool = Field(default=False, description="Keep places whose opening hours are unknown.")
@@ -70,7 +80,12 @@ class SearchParams(BaseModel):
     origin: Annotated[
         str | None, Field(max_length=200, description="Origin as a name or address, instead of lat and lon.")
     ] = None
-    radius_m: float | None = Field(default=None, gt=0, le=20_000_000, description="Straight-line radius in metres.")
+    radius_m: float | None = Field(
+        default=None,
+        gt=0,
+        le=20_000_000,
+        description="Straight-line radius in metres. With mode and max_minutes, being within either is enough.",
+    )
     mode: TravelMode | None = Field(default=None, description="transit covers bus, train and ferry.")
     max_minutes: int | None = Field(default=None, ge=1, description="At most 60 for transit, 120 otherwise.")
     sort: SortBy = SortBy.AUTO
@@ -131,5 +146,9 @@ class SearchResponse(BaseModel):
     results: list[PlaceResult]
     outside: list[PlaceResult] = Field(description="Match everything but the distance or time limit. On request only.")
     origin: OriginUsed | None = None
+    unknown_hours: int = Field(
+        default=0,
+        description="How many more would match if include_unknown_hours were set; only roughly with max_minutes.",
+    )
     notes: list[str] = []
     attribution: str | None = None

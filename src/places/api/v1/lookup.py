@@ -20,11 +20,9 @@ async def lookup(
     text: Annotated[str, Query(min_length=2, max_length=200)],
     user: CurrentUser,
     session: SessionDep,
-    lat: Annotated[Latitude | None, Query()] = None,
-    lon: Annotated[Longitude | None, Query()] = None,
 ) -> list[Candidate]:
-    """Return places and addresses with this name, preferring those near lat and lon or the stored places."""
-    near = (lat, lon) if lat is not None and lon is not None else lookup_bias(await load_catalog(session, user.id))
+    """Return places and addresses with this name, preferring those near the stored places."""
+    near = lookup_bias(await load_catalog(session, user.id))
     try:
         return await get_geocoder().lookup(text, near=near)
     except GeocoderUnavailableError as error:

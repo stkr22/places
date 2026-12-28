@@ -21,7 +21,7 @@ SESSION_ABSOLUTE_MAX_AGE_SECONDS = 60 * 60 * 24 * 180
 class Settings(BaseSettings):
     """Runtime configuration for the Places backend."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
 
     # SQLite via aiosqlite. The four leading slashes denote an absolute path
     # (sqlite+aiosqlite:////data/places.db -> /data/places.db); use a relative
@@ -30,8 +30,8 @@ class Settings(BaseSettings):
 
     OIDC_ISSUER_URL: str = ""
     OIDC_CLIENT_ID: str = ""
-    # Secrets are SecretStr so they never show up in a settings repr, a
-    # validation error or a log line; read them with .get_secret_value().
+    # Secrets are SecretStr so they never show up in a settings repr or a log line; read them with
+    # .get_secret_value(). Validation errors would still quote them, hence hide_input_in_errors above.
     OIDC_CLIENT_SECRET: SecretStr = SecretStr("")
     OIDC_REDIRECT_URI: str = ""
 

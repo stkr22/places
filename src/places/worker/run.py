@@ -39,6 +39,12 @@ async def run_provider(
         except httpx.HTTPError as error:
             logger.warning("The app doesn't answer properly (%s), next try in %d s", error, poll)
             await asyncio.sleep(poll)
+        except Exception as error:
+            # Outside data is full of surprises, and one of them must not end the updates for all places.
+            failures = min(failures + 1, 10)
+            wait = min(FIRST_BACKOFF_SECONDS * 2**failures, MAX_BACKOFF_SECONDS)
+            logger.error("%s failed (%s), next try in %d s", provider.name, type(error).__name__, wait)
+            await asyncio.sleep(wait)
 
 
 async def run_batch(app: httpx.AsyncClient, provider: Provider, batch_size: int) -> bool:

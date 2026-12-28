@@ -61,19 +61,19 @@ async def due_places(session: AsyncSession, provider: str, limit: int) -> list[D
     ]
 
 
-async def store_report(session: AsyncSession, provider: str, place_id: uuid.UUID, report: ProviderReport) -> bool:
-    """Store the worker's answer. Returns False if a person decided otherwise in the meantime."""
+async def store_report(session: AsyncSession, provider: str, place_id: uuid.UUID, report: ProviderReport) -> None:
+    """Store the worker's answer, unless a person decided otherwise in the meantime."""
     if report.status == MatchStatus.LINKED and not report.external_id:
         raise InvalidRequestError("A linked entry needs its id")
     await begin_write(session)
     await get_place(session, place_id)
     match = await session.get(ProviderMatch, (place_id, provider), populate_existing=True)
     if match is not None:
-        other_entry = report.status != MatchStatus.NOT_FOUND and report.external_id != match.external_id
+        other_entry = report.external_id != match.external_id
         if match.status == MatchStatus.REJECTED or (match.status == MatchStatus.LINKED and other_entry):
             # Ends the transaction; nothing was changed.
             await session.commit()
-            return False
+            return
     now = utcnow()
     match = match or ProviderMatch(place_id=place_id, provider=provider, status=report.status)
     match.status = report.status
@@ -99,7 +99,6 @@ async def store_report(session: AsyncSession, provider: str, place_id: uuid.UUID
                     )
                 )
     await session.commit()
-    return True
 
 
 async def decide(session: AsyncSession, place_id: uuid.UUID, provider: str, external_id: str | None) -> None:

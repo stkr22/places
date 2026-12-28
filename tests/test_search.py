@@ -334,3 +334,23 @@ async def test_borders_are_reloaded_on_request(client: httpx.AsyncClient, border
     borders.down = True
     assert (await client.post("/api/v1/areas/reload")).status_code == 503
     assert (await client.get("/api/v1/areas")).json() == [after]
+
+
+@pytest.mark.usefixtures("stored")
+async def test_unknown_hours_are_counted(client: httpx.AsyncClient) -> None:
+    async def count(**params: Any) -> int:
+        params = {"open_at": "2026-07-04T01:00", "tags": "italian", **params}
+        return (await client.get("/api/v1/places", params=params)).json()["unknown_hours"]
+
+    assert await count() == 1
+    assert await count(include_unknown_hours=True) == 0
+    # The Osteria is out of reach.
+    assert await count(**ORIGIN, radius_m=2000) == 0
+    assert await count(**ORIGIN, mode="walk", max_minutes=10) == 0
+    assert await count(**ORIGIN, radius_m=10_000_000) == 1
+
+
+@pytest.mark.usefixtures("stored")
+@pytest.mark.parametrize("moment", ["0001-01-01T00:00:00", "9999-12-31T23:59:59-12:00"])
+async def test_impossible_times_are_refused(client: httpx.AsyncClient, moment: str) -> None:
+    assert (await client.get("/api/v1/places", params={"open_at": moment})).status_code == 422

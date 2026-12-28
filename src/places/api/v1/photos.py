@@ -8,7 +8,7 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 
 from places.auth import CurrentUser, SessionDep
-from places.schemas.common import FORM_OVERHEAD, ShortText
+from places.schemas.common import FORM_OVERHEAD
 from places.schemas.photo import PhotoOrder, PhotoUpdate
 from places.schemas.place import PhotoRead
 from places.services import photo_files, photos
@@ -30,12 +30,11 @@ async def upload(
     _user: CurrentUser,
     session: SessionDep,
     visit_id: Annotated[uuid.UUID | None, Form()] = None,
-    caption: Annotated[ShortText, Form()] = "",
 ) -> PhotoRead:
     """Add a photo to a place."""
     if (file.size or 0) > photos.MAX_UPLOAD_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Photos can be up to 20 MB")
-    photo = await photos.add_photo(session, place_id, await file.read(), visit_id=visit_id, caption=caption)
+    photo = await photos.add_photo(session, place_id, await file.read(), visit_id=visit_id)
     return PhotoRead.model_validate(photo, from_attributes=True)
 
 
@@ -47,7 +46,7 @@ async def order(place_id: uuid.UUID, data: PhotoOrder, _user: CurrentUser, sessi
 
 @router.patch("/photos/{photo_id}")
 async def update(photo_id: uuid.UUID, data: PhotoUpdate, _user: CurrentUser, session: SessionDep) -> PhotoRead:
-    """Change the caption or the visit."""
+    """Change the caption."""
     return PhotoRead.model_validate(await photos.update_photo(session, photo_id, data), from_attributes=True)
 
 

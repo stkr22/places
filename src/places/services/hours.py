@@ -8,6 +8,7 @@ WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 # Sources often differ by half an hour. Flagging that would flag nearly every place.
 TOLERANCE_MINUTES = 60
 _DAY_MINUTES = 24 * 60
+_WEEK_MINUTES = 7 * _DAY_MINUTES
 
 type Week = Mapping[str, list[dict[str, str]]]
 
@@ -39,27 +40,29 @@ def clearly_differ(first: Week, second: Week) -> bool:
     """Tell whether two weeks disagree about a whole day, or for more than an hour at a stretch."""
     if any(bool(first.get(day)) != bool(second.get(day)) for day in WEEKDAYS):
         return True
-    one, other = _open_minutes(first), _open_minutes(second)
-    stretch = 0
+    differs = _open_minutes(first) ^ _open_minutes(second)
     # Twice around, for a stretch that runs across the end of the week.
-    for minute in range(2 * len(one)):
-        differs = one[minute % len(one)] != other[minute % len(one)]
-        stretch = stretch + 1 if differs else 0
-        if stretch > TOLERANCE_MINUTES:
-            return True
-    return False
+    differs |= differs << _WEEK_MINUTES
+    # A bit that is still set after this begins a stretch of that many set bits.
+    wanted, length = TOLERANCE_MINUTES + 1, 1
+    while differs and length < wanted:
+        step = min(length, wanted - length)
+        differs &= differs >> step
+        length += step
+    return bool(differs)
 
 
-def _open_minutes(week: Week) -> list[bool]:
-    is_open_at = [False] * (7 * _DAY_MINUTES)
+def _open_minutes(week: Week) -> int:
+    """Return one bit per minute of the week. Searching compares hundreds of weeks, too many to go minute by minute."""
+    minutes = 0
     for index, day in enumerate(WEEKDAYS):
         for entry in week.get(day, []):
             start, end = (int(clock[:2]) * 60 + int(clock[3:]) for clock in (entry["open"], entry["close"]))
             if end <= start:
                 end += _DAY_MINUTES
-            for minute in range(index * _DAY_MINUTES + start, index * _DAY_MINUTES + end):
-                is_open_at[minute % len(is_open_at)] = True
-    return is_open_at
+            minutes |= ((1 << (end - start)) - 1) << (index * _DAY_MINUTES + start)
+    # Sunday night belongs to the beginning of the week.
+    return (minutes | minutes >> _WEEK_MINUTES) & ((1 << _WEEK_MINUTES) - 1)
 
 
 def _at(day: date, clock: str) -> datetime:

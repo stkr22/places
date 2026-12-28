@@ -10,15 +10,6 @@ from sqlmodel import SQLModel
 from places.models import AuthKind
 
 
-class UserRead(SQLModel):
-    """Public profile of the current user."""
-
-    id: uuid.UUID
-    email: str
-    display_name: str
-    created_at: datetime
-
-
 class MapStart(SQLModel):
     """What the map shows until there are places or an earlier view."""
 
@@ -27,9 +18,12 @@ class MapStart(SQLModel):
     zoom: float
 
 
-class MeRead(UserRead):
+class MeRead(SQLModel):
     """The current user, with the settings the web app needs before its first page."""
 
+    id: uuid.UUID
+    email: str
+    display_name: str
     map_start: MapStart
 
 

@@ -310,3 +310,15 @@ async def test_other_names_help_the_worker_and_the_search(
     (found,) = (await worker.get("/worker/osm/due")).json()
     assert found["other_names"] == ["青空珈琲"]
     assert len((await client.get("/api/v1/places", params={"text": "青空"})).json()["results"]) == 1
+
+
+async def test_a_late_not_found_does_not_undo_a_persons_link(
+    worker: httpx.AsyncClient, client: httpx.AsyncClient, add_place: AddPlace
+):
+    place = await add_place("Trattoria")
+    # Fetched without a link, and searched for by name; meanwhile a person sets one.
+    await client.patch(f"/api/v1/places/{place['id']}", json={"osm_id": "node/5"})
+    await report(worker, place, status="not_found", external_id="")
+    assert await due(worker) == [("Trattoria", "node/5")]
+    await report(worker, place, status="not_found", external_id="node/5")
+    assert (await read(client, place))["matches"][0]["status"] == "not_found"

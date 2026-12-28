@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime
+from difflib import get_close_matches
 from statistics import median
 from zoneinfo import ZoneInfo
 
@@ -47,6 +48,13 @@ async def search_places(
         notes.append(f"Places within the borders of {area.full_name}.")
     entries = _filter(catalog, params, moment or utcnow(), collection_order, area)
     origin = await _origin(catalog, params)
+    unknown_hours = 0
+    if (params.open_now or params.open_at) and not params.include_unknown_hours:
+        params_with = params.model_copy(update={"include_unknown_hours": True})
+        with_unknown = _filter(catalog, params_with, moment or utcnow(), collection_order, area)
+        found = {entry.place.id for entry in entries}
+        hidden = [entry for entry in with_unknown if entry.place.id not in found]
+        unknown_hours = sum(_roughly_within(params, origin, hidden))
 
     results: list[PlaceResult] = []
     outside: list[PlaceResult] = []
@@ -70,9 +78,25 @@ async def search_places(
         results=sorted(results, key=order),
         outside=sorted(outside, key=order) if include_outside else [],
         origin=origin,
+        unknown_hours=unknown_hours,
         notes=notes + (answer.notes if answer else []),
         attribution=answer.attribution if answer else None,
     )
+
+
+def _roughly_within(params: SearchParams, origin: OriginUsed | None, entries: list[PlaceEntry]) -> list[bool]:
+    """Tell for each place whether it is within the limits, without asking for routes."""
+    if not origin or not (params.radius_m or params.mode):
+        return [True] * len(entries)
+    start = (origin.lat, origin.lon)
+    reachable = set()
+    if params.mode and params.max_minutes:
+        destinations = {entry.place.id: (entry.place.lat, entry.place.lon) for entry in entries}
+        reachable = estimate(start, params.mode, params.max_minutes, destinations).times.keys()
+    return [
+        entry.place.id in reachable or distance_m(*start, entry.place.lat, entry.place.lon) <= (params.radius_m or -1)
+        for entry in entries
+    ]
 
 
 def lookup_bias(catalog: Catalog) -> tuple[float, float] | None:
@@ -116,7 +140,14 @@ def _unknown_tags(catalog: Catalog, params: SearchParams) -> list[str]:
     unknown = [tag for tag in params.tags if fold(tag) not in known]
     if not unknown:
         return []
-    return [f"No place has the tag {', '.join(unknown)}. Tags in use: {', '.join(sorted(known.values())) or 'none'}."]
+    # Only what comes close: a collection has hundreds of tags.
+    close = {
+        name: None
+        for tag in unknown
+        for name in (*(n for n in known if fold(tag) in n or n in fold(tag)), *get_close_matches(fold(tag), known, n=5))
+    }
+    hint = f" Similar: {', '.join(known[name] for name in list(close)[:10])}." if close else ""
+    return [f"No place has the tag {', '.join(unknown)}.{hint}"]
 
 
 def _filter(

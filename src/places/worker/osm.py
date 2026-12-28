@@ -22,6 +22,7 @@ _NAMES = ("name", "official_name", "short_name", "alt_name", "brand")
 _ID = re.compile(r"(node|way|relation)/(\d+)")
 _QUERY_SECONDS = 25
 _MAX_TAGS = 10
+_OSM_BEGAN = datetime(2004, 1, 1, tzinfo=UTC)
 
 
 class _Point(BaseModel):
@@ -100,7 +101,7 @@ class OsmProvider:
 def _report(place: DuePlace, elements: list[_Element]) -> ProviderReport:
     if place.external_id:
         element = next((e for e in elements if e.external_id == place.external_id), None)
-        return _linked(element) if element else ProviderReport(status="not_found")
+        return _linked(element) if element else ProviderReport(status="not_found", external_id=place.external_id)
     known = {element.external_id: element for element in elements if _kind(element.tags) or _is_gone(element.tags)}
     entries = [
         Entry(external_id, _names(element.tags), _kind(element.tags), element.distance(place))
@@ -116,9 +117,8 @@ def _report(place: DuePlace, elements: list[_Element]) -> ProviderReport:
 
 def _linked(element: _Element) -> ProviderReport:
     tags = element.tags
-    hours = tags.get("opening_hours", "").strip()
     values: dict[str, Any] = {
-        "opening_hours": ProviderHours(text=hours[:1000], week=parse_hours(hours)) if hours else None,
+        "opening_hours": _hours(tags.get("opening_hours", "").strip()),
         "website": tags.get("website") or tags.get("contact:website") or "",
         "phone": (tags.get("phone") or tags.get("contact:phone") or "").split(";")[0],
         "tags": _tags(tags),
@@ -137,6 +137,16 @@ def _linked(element: _Element) -> ProviderReport:
         # Never the day of this request: the hours would look newer with every refresh.
         source_date=_checked_on(tags) or element.timestamp,
     )
+
+
+def _hours(text: str) -> ProviderHours | None:
+    if not text:
+        return None
+    try:
+        return ProviderHours(text=text[:1000], week=parse_hours(text))
+    except ValidationError:
+        # More ranges on a day than a week can hold, such as the showings of a cinema.
+        return ProviderHours(text=text[:1000])
 
 
 def _names(tags: dict[str, str]) -> tuple[str, ...]:
@@ -163,7 +173,10 @@ def _tags(tags: dict[str, str]) -> list[str]:
 def _checked_on(tags: dict[str, str]) -> datetime | None:
     for key in ("check_date:opening_hours", "check_date"):
         try:
-            return datetime.strptime(tags.get(key, ""), "%Y-%m-%d").replace(tzinfo=UTC)
+            day = datetime.strptime(tags.get(key, ""), "%Y-%m-%d").replace(tzinfo=UTC)
         except ValueError:
             continue
+        # A typing error in the year would make the hours newer than anything a person says later.
+        if _OSM_BEGAN <= day <= datetime.now(UTC):
+            return day
     return None

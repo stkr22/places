@@ -8,9 +8,6 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-# Same-origin deployment: empty API base so the SPA calls /api and /auth on its
-# own origin (now served by the backend itself).
-ENV VITE_API_BASE_URL=""
 RUN npm run build
 
 # Build stage: Python 3.14.7-trixie
@@ -70,4 +67,5 @@ ENV PATH="/app/.venv/bin:$PATH"
 USER appuser
 
 EXPOSE 8000
-CMD ["uvicorn", "places.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Its lines would hold positions, search texts and login codes. The metrics count the requests.
+CMD ["uvicorn", "places.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

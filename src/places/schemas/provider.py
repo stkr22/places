@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints
 
 from places.models import MatchStatus
-from places.schemas.common import LongText, OpeningHours, Schema, ShortText, Tags, WebAddress
+from places.schemas.common import LongText, Moment, OpeningHours, Schema, ShortText, Tags, WebAddress
 
 ProviderName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z_]{0,29}$")]
 
@@ -55,11 +55,13 @@ class ProviderReport(Schema):
     """The worker's answer about one place."""
 
     status: Literal["linked", "unclear", "not_found"]
-    external_id: Annotated[str, Field(max_length=200)] = ""
+    external_id: Annotated[str, Field(max_length=200)] = Field(
+        default="", description="The entry found; with not_found, the linked one that was looked up."
+    )
     candidates: Annotated[list[MatchCandidate], Field(max_length=10)] = Field(default=[])
     values: ProviderValues = ProviderValues()
     source_url: WebAddress = ""
-    source_date: datetime | None = None
+    source_date: Moment | None = None
 
 
 class DuePlace(BaseModel):

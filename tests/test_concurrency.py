@@ -90,3 +90,22 @@ async def test_reading_while_others_write(people: list[httpx.AsyncClient]) -> No
 
     _, *seen = await asyncio.gather(write(), read(), read())
     assert set().union(*filter(None, seen)) == {200}
+
+
+async def test_a_category_name_is_only_given_once(people: list[httpx.AsyncClient]) -> None:
+    names = ("Café", "Cafe", "CAFE", "cafe", "café")
+    body = {"icon": "coffee", "color": "#112233"}
+    answers = await asyncio.gather(*(people[0].post("/api/v1/categories", json={"name": n, **body}) for n in names))
+    assert sorted(answer.status_code for answer in answers) == [201, 409, 409, 409, 409]
+
+
+async def test_a_category_is_deleted_or_used(people: list[httpx.AsyncClient]) -> None:
+    client = people[0]
+    for i in range(5):
+        created = await client.post("/api/v1/categories", json={"name": f"C{i}", "icon": "coffee", "color": "#112233"})
+        category = created.json()["id"]
+        place = {"name": "P", "lat": 52.5, "lon": 13.4, "category_id": category}
+        added, deleted = await asyncio.gather(
+            client.post("/api/v1/places", json=place), client.delete(f"/api/v1/categories/{category}")
+        )
+        assert (added.status_code, deleted.status_code) in {(201, 409), (400, 204)}

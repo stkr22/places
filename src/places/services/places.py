@@ -34,6 +34,7 @@ async def get_place(session: AsyncSession, place_id: uuid.UUID) -> Place:
 
 async def create_place(session: AsyncSession, data: PlaceCreate) -> Place:
     """Add a place."""
+    await begin_write(session)
     place = await store_place(session, data)
     await session.commit()
     return place
@@ -82,6 +83,7 @@ async def update_place(session: AsyncSession, place_id: uuid.UUID, data: PlaceUp
 
 async def delete_place(session: AsyncSession, place_id: uuid.UUID) -> None:
     """Delete a place with its visits and photos."""
+    await begin_write(session)
     place = await get_place(session, place_id)
     photo_ids = (await session.exec(select(Photo.id).where(Photo.place_id == place_id))).all()
     await session.delete(place)
