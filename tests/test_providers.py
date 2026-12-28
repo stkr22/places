@@ -31,9 +31,9 @@ async def worker(client: httpx.AsyncClient, session: AsyncSession, user: User):
         yield api
 
 
-async def report(worker: httpx.AsyncClient, place: dict[str, Any], **data: Any) -> None:
+async def report(worker: httpx.AsyncClient, place: dict[str, Any], provider: str = "osm", **data: Any) -> None:
     body = {"status": "linked", "external_id": "node/1", **data}
-    response = await worker.put(f"/worker/osm/places/{place['id']}", json=body)
+    response = await worker.put(f"/worker/{provider}/places/{place['id']}", json=body)
     assert response.status_code == 204, response.text
 
 
@@ -133,6 +133,25 @@ async def test_website_hours_beat_osm_and_a_clear_difference_is_flagged(
     hours = (await read(client, place))["hours_in_use"]
     assert (hours["source"], hours["source_url"], hours["disputed"]) == ("website", "https://a.example/hours", True)
     assert hours["week"]["mon"] == []
+
+
+async def test_apple_beats_osm_and_loses_to_the_website(
+    worker: httpx.AsyncClient, client: httpx.AsyncClient, session: AsyncSession, add_place: AddPlace
+):
+    place = await add_place()
+    for provider, close, phone in (("osm", "20:00", "+49 30 1"), ("apple", "21:00", "+49 30 2")):
+        values = {"opening_hours": {"week": daily("11:00", close)}, "phone": phone, "tags": [provider]}
+        await report(worker, place, provider, values=values)
+    found = await read(client, place)
+    assert (found["hours_source"], found["phone_in_use"], found["provider_tags"]) == (
+        "apple",
+        "+49 30 2",
+        ["apple", "osm"],
+    )
+
+    week = OpeningHours.model_validate(daily("11:00", "20:30"))
+    await providers.store_website_hours(session, providers.uuid.UUID(place["id"]), "https://a.example/hours", week)
+    assert (await read(client, place))["hours_source"] == "website"
 
 
 async def test_text_that_no_week_expresses_is_shown_but_open_now_stays_unknown(

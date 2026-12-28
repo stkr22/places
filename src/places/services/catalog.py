@@ -43,8 +43,9 @@ from places.services.links import map_links
 from places.services.text import clean_tags, fold
 
 MANUAL = "manual"
-# Whom to believe first, after a person. Hours read on the place's own website beat OSM, which lags behind changes.
-_PROVIDER_ORDER = ("website", "osm")
+# Whom to believe first, after a person. Hours read on the place's own website beat everyone else's; Apple's are
+# newer and more often right than those in OSM, but nothing refreshes them.
+_PROVIDER_ORDER = ("website", "apple", "osm")
 
 
 @dataclass
