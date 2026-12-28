@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated
 
 from pydantic import StringConstraints
 from sqlmodel import SQLModel
@@ -45,8 +45,6 @@ class ApiTokenCreate(SQLModel):
 
     # Required: a list of anonymous tokens would leave you guessing which to revoke.
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    # "worker" may only report what outside sources say about places.
-    kind: Literal["api", "worker"] = "api"
 
 
 class ApiTokenRead(SQLModel):

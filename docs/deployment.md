@@ -30,8 +30,8 @@ helm install places oci://ghcr.io/stkr22/charts/places --namespace places --valu
   `controllers.main.containers.main.env`.
 - With an `ingress` instead of the `route`, block `/metrics` yourself. The route already does.
 - Network policies are not included, because they depend on the cluster. The egress each part needs is listed below.
-- The worker: create its token in the app, store it as `PLACES_WORKER_TOKEN` in a secret `places-worker`, and set
-  `controllers.worker.enabled: true`.
+- The worker: create a secret `places-worker` with `PLACES_WORKER_TOKEN` (`openssl rand -hex 32`) and set
+  `controllers.worker.enabled: true`. The app reads the same secret, so restart both after creating or changing it.
 - `serviceMonitor.main.enabled` and `podMonitor.worker.enabled` need the Prometheus operator.
 - Uninstalling keeps the volume. To use an existing one, set `persistence.data.existingClaim`.
 
@@ -67,6 +67,7 @@ copy, without the photo files.
 | `OIDC_CLIENT_SECRET` | **secret**, from the Zitadel application |
 | `OIDC_REDIRECT_URI` | `https://<host>/auth/callback` |
 | `SESSION_SECRET_KEY` | **secret**, `openssl rand -hex 32`. Changing it signs everyone out and invalidates all API tokens |
+| `PLACES_WORKER_TOKEN` | **secret**, at least 32 characters, the same as for the worker. Only needed with the worker |
 | `TRAVEL_TIME_URL` | `http://<service>.<namespace>.svc:<port>/mcp` of travel-time-mcp. Without it, travel times are rough guesses |
 | `TRAVEL_TIME_TOKEN` | **secret**, the bearer token of travel-time-mcp |
 | `GEOCODER_CONTACT` | a URL or an email address. The app looks up addresses at Transitous itself, because travel-time-mcp only takes coordinates, and the borders of cities at Nominatim. Both usage policies ask for a contact; none is sent until this is set |
@@ -111,12 +112,12 @@ an alarm.
 
 A second Deployment of the same image with the command `python -m places.worker`, one replica and no volume. It fills in
 opening hours, cuisine, website and phone from OpenStreetMap, and only talks to the app's API. The app works normally
-without it. It must not get the app's secrets or its volume.
+without it. Apart from the token they share, it must not get the app's secrets or its volume.
 
 | Variable | Value |
 | --- | --- |
 | `PLACES_URL` | `http://<service>.<namespace>.svc:<port>` of the app |
-| `PLACES_WORKER_TOKEN` | **secret**, created in the app under Settings. It is valid for a year and reaches nothing but the worker's own routes |
+| `PLACES_WORKER_TOKEN` | **secret**, `openssl rand -hex 32`, the same as for the app. It reaches nothing but the worker's own routes |
 | `OVERPASS_URL` | optional: the Overpass server. Public ones are often overloaded, so try another one if errors persist |
 | `PROVIDER_CONTACT` | optional: a URL or an email address for the operators of that server. None is sent until this is set |
 

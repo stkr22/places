@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { WORKER_TOKEN } from './e2e/worker';
+
 // End-to-end tests drive the real SPA against a real backend. Playwright starts
 // both servers itself: an isolated backend on a throwaway SQLite file with the
 // dev-login bypass enabled (no Zitadel needed), and Vite serving the built
@@ -59,6 +61,7 @@ export default defineConfig({
       env: {
         SESSION_SECRET_KEY: 'e2e-test-secret-key-0123456789abcdef',
         SESSION_COOKIE_SECURE: 'false',
+        PLACES_WORKER_TOKEN: WORKER_TOKEN,
         DATABASE_URL: 'sqlite+aiosqlite:///./places-e2e.db',
         PHOTO_DIR: 'photos-e2e',
         // Nothing answers there: no test may ask the public servers.

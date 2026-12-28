@@ -24,6 +24,14 @@ def test_chart_never_runs_two_writers() -> None:
     assert CONTROLLERS["main"]["forceRename"]
 
 
+def test_app_and_worker_share_only_the_workers_token() -> None:
+    reference = CONTROLLERS["main"]["containers"]["main"]["env"]["PLACES_WORKER_TOKEN"]["valueFrom"]["secretKeyRef"]
+    (secret,) = CONTROLLERS["worker"]["containers"]["main"]["envFrom"]
+    assert (reference["name"], reference["key"]) == (secret["secret"], "PLACES_WORKER_TOKEN")
+    # Installations without the worker have no such secret.
+    assert reference["optional"] is True
+
+
 def test_worker_gets_neither_the_secrets_nor_the_volume_of_the_app() -> None:
     values = yaml.safe_load((CHART / "values.yaml").read_text())
     assert values["workerExistingSecret"] != values["existingSecret"]

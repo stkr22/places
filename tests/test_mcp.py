@@ -12,10 +12,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from places import db
 from places.auth.session import SESSION_COOKIE_NAME
-from places.auth.store import issue_api_token, issue_browser_session, issue_worker_token, list_sessions, revoke
+from places.auth.store import issue_api_token, issue_browser_session, list_sessions, revoke
 from places.main import app, mcp_endpoint
 from places.models import User
-from tests.conftest import AddPlace
+from tests.conftest import WORKER_HEADERS, AddPlace
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
@@ -266,9 +266,8 @@ async def test_open_at_answers_for_that_time(agent: Agent, add_place: AddPlace) 
     assert "open_at_requested_time" not in plain
 
 
-async def test_a_worker_token_is_no_agent(http: httpx.AsyncClient, session: AsyncSession, user: User):
-    headers = {"Authorization": f"Bearer {await issue_worker_token(session, user.id, 'worker')}"}
-    assert (await http.post("/mcp", json=request("tools/list"), headers=headers)).status_code == 401
+async def test_a_worker_token_is_no_agent(http: httpx.AsyncClient):
+    assert (await http.post("/mcp", json=request("tools/list"), headers=WORKER_HEADERS)).status_code == 401
 
 
 async def test_hours_read_on_a_website_keep_their_source(agent: Agent, add_place: AddPlace):

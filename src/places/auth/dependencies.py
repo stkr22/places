@@ -1,5 +1,6 @@
 """FastAPI dependencies for authentication."""
 
+import secrets
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
@@ -7,6 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from places.auth.session import SESSION_COOKIE_NAME
 from places.auth.store import authenticate
+from places.config import get_settings
 from places.db import get_db
 from places.models import AuthKind, AuthSession, User
 
@@ -44,16 +46,15 @@ async def get_auth_session(request: Request, session: SessionDep) -> AuthSession
     return auth_session
 
 
-async def get_worker(request: Request, session: SessionDep) -> AuthSession:
-    """Allow only the provider worker. Its token is of a kind that no other route accepts."""
+async def require_worker(request: Request) -> None:
+    """Allow only the provider worker. It is part of the app, so it has a shared secret instead of a user."""
+    expected = get_settings().PLACES_WORKER_TOKEN
     token = bearer_token(request)
-    worker = await authenticate(session, token, AuthKind.WORKER) if token else None
-    if worker is None:
+    # As bytes, because compare_digest raises on text outside ASCII.
+    if not expected or not token or not secrets.compare_digest(token.encode(), expected.get_secret_value().encode()):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not a valid worker token")
-    return worker
 
 
-CurrentWorker = Annotated[AuthSession, Depends(get_worker)]
 CurrentAuth = Annotated[AuthSession, Depends(get_auth_session)]
 
 

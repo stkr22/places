@@ -12,6 +12,7 @@ from typing import Any
 
 # Configuration must exist before places modules read it.
 os.environ.setdefault("SESSION_SECRET_KEY", "test-secret-key-for-sessions-0123456789")
+os.environ.setdefault("PLACES_WORKER_TOKEN", "test-secret-of-the-worker-0123456789")
 os.environ.setdefault("SESSION_COOKIE_SECURE", "false")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite://")
 os.environ.setdefault("OIDC_ISSUER_URL", "https://auth.test")
@@ -38,6 +39,8 @@ from places.schemas.lookup import Candidate
 from places.services import borders as border_service
 from places.services import geocode
 from places.services.geocode import GeocoderUnavailableError
+
+WORKER_HEADERS = {"Authorization": f"Bearer {os.environ['PLACES_WORKER_TOKEN']}"}
 
 type AddPlace = Callable[..., Awaitable[dict[str, Any]]]
 

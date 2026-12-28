@@ -161,7 +161,7 @@ export interface paths {
         put?: never;
         /**
          * Mint Api Token
-         * @description Mint a bearer token: for 90 days of API access as the current user, or for a year as the provider worker.
+         * @description Mint a bearer token for 90 days of API access as the current user.
          *
          *     Shown only once. Revoke it through DELETE /auth/sessions/{id}.
          */
@@ -827,12 +827,6 @@ export interface components {
         ApiTokenCreate: {
             /** Name */
             name: string;
-            /**
-             * Kind
-             * @default api
-             * @enum {string}
-             */
-            kind: "api" | "worker";
         };
         /**
          * ApiTokenRead
@@ -880,7 +874,7 @@ export interface components {
          * @description What a credential is for; also decides how it may be presented.
          * @enum {string}
          */
-        AuthKind: "browser" | "api" | "worker";
+        AuthKind: "browser" | "api";
         /**
          * AuthSessionRead
          * @description A signed-in browser or an API token.

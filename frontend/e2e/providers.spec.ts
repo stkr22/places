@@ -1,23 +1,22 @@
 import type { APIRequestContext } from '@playwright/test';
 
 import { expect, test } from './fixtures';
+import { WORKER_TOKEN } from './worker';
 
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const always = Object.fromEntries(WEEK.map((day) => [day, [{ open: '00:00', close: '24:00' }]]));
 
-/** Reports as the worker does, with a token of its kind. */
-async function worker(request: APIRequestContext, name: string) {
-  const headers = { 'X-Requested-With': 'places' };
-  const { token } = (await (await request.post('/auth/api-token', { data: { name, kind: 'worker' }, headers })).json()) as { token: string };
+/** Reports as the worker does. */
+function worker(request: APIRequestContext) {
   return async (placeId: string, data: object) => {
-    const answer = await request.put(`/api/v1/worker/osm/places/${placeId}`, { data, headers: { Authorization: `Bearer ${token}`, Cookie: '' } });
+    const answer = await request.put(`/api/v1/worker/osm/places/${placeId}`, { data, headers: { Authorization: `Bearer ${WORKER_TOKEN}`, Cookie: '' } });
     expect(answer.status(), await answer.text()).toBe(204);
   };
 }
 
 test('hours from OpenStreetMap show their source, and own hours replace them', async ({ page, api, tag }) => {
   const place = await api.place({ name: `Trattoria ${tag}` });
-  const report = await worker(page.request, tag);
+  const report = worker(page.request);
   await report(place.id, {
     status: 'linked',
     external_id: 'node/1',
@@ -47,7 +46,7 @@ test('hours from OpenStreetMap show their source, and own hours replace them', a
 
 test('an unclear match is settled with one tap', async ({ page, api, tag }) => {
   const place = await api.place({ name: `Kornblume ${tag}` });
-  const report = await worker(page.request, tag);
+  const report = worker(page.request);
   const candidates = [
     { external_id: 'node/1', name: `Haupthaus ${tag}`, detail: 'deli', distance_m: 10 },
     { external_id: 'node/2', name: `Café ${tag}`, detail: 'cafe', distance_m: 19 },
@@ -63,7 +62,7 @@ test('an unclear match is settled with one tap', async ({ page, api, tag }) => {
 
 test('a place that needs a look says so and asks on request', async ({ page, api, tag }) => {
   const place = await api.place({ name: `Zweifel ${tag}` });
-  const report = await worker(page.request, tag);
+  const report = worker(page.request);
   await report(place.id, { status: 'unclear', candidates: [{ external_id: 'node/1', name: `Doppel ${tag}`, detail: 'cafe', distance_m: 10 }] });
   await page.goto(`/?q=${tag}`);
   const row = page.getByRole('link', { name: place.name });
@@ -80,7 +79,7 @@ test('a place that needs a look says so and asks on request', async ({ page, api
 test('newer hours elsewhere are compared and settled', async ({ page, api, tag }) => {
   const evenings = Object.fromEntries(WEEK.map((day) => [day, [{ open: '18:00', close: '22:00' }]]));
   const places = await Promise.all(['Alt', 'Neu'].map((name) => api.place({ name: `${name} ${tag}`, opening_hours: evenings, hours_checked_on: '2025-01-01' })));
-  const report = await worker(page.request, tag);
+  const report = worker(page.request);
   for (const { id } of places) {
     await report(id, { status: 'linked', external_id: 'node/1', source_date: '2025-03-01T00:00:00Z', values: { opening_hours: { text: '24/7', week: always } } });
   }
@@ -118,7 +117,7 @@ test('a place can be flagged on the go and settled later', async ({ page, api, t
 
 test('a closed place is flagged and stays', async ({ page, api, tag }) => {
   const place = await api.place({ name: `Gone ${tag}` });
-  await (await worker(page.request, tag))(place.id, { status: 'linked', external_id: 'node/1', values: { closed_permanently: true } });
+  await worker(page.request)(place.id, { status: 'linked', external_id: 'node/1', values: { closed_permanently: true } });
   await page.goto(`/places/${place.id}`);
   await expect(page.getByText('closed for good')).toBeVisible();
 });

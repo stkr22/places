@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     DEV_AUTH_EMAIL: str = "demo@example.com"
     DEV_AUTH_DISPLAY_NAME: str = "Demo User"
 
+    # Shared with the worker, which has no user of its own. Without it, the app refuses the worker's routes.
+    PLACES_WORKER_TOKEN: SecretStr | None = Field(default=None, min_length=32)
+
     FRONTEND_URL: str = "http://localhost:5173"
 
     # Directory of the built SPA to serve at /. Empty disables it (local dev runs

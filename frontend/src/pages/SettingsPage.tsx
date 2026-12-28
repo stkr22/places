@@ -202,10 +202,10 @@ function Access() {
   const [name, setName] = useState('');
   const [token, setToken] = useState<string>();
   const create = useMutation({
-    mutationFn: (kind: 'api' | 'worker') => createToken(kind === 'worker' ? 'Worker' : name.trim(), kind),
-    onSuccess: (value, kind) => {
+    mutationFn: () => createToken(name.trim()),
+    onSuccess: (value) => {
       setToken(value);
-      if (kind === 'api') setName('');
+      setName('');
     },
   });
   const copy = async (text: string) => {
@@ -217,7 +217,6 @@ function Access() {
     }
   };
   const tokens = sessions.filter(({ kind }) => kind === 'api');
-  const workers = sessions.filter(({ kind }) => kind === 'worker');
   const browsers = sessions.filter(({ kind }) => kind === 'browser');
   return (
     <>
@@ -238,7 +237,7 @@ function Access() {
           className="flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (name.trim()) create.mutate('api');
+            if (name.trim()) create.mutate();
           }}
         >
           <input aria-label="Name of the new token" placeholder="Claude on my laptop" maxLength={100} value={name} className="field" onChange={(event) => setName(event.target.value)} />
@@ -263,23 +262,6 @@ function Access() {
             </code>
           </Dialog>
         )}
-      </section>
-      <section>
-        <h2 className="section-title">Hours from OpenStreetMap</h2>
-        <p className="mb-3 mt-1 text-muted">A separate worker fills in opening hours, cuisine, website and phone. What you enter yourself always counts first.</p>
-        {workers.length > 0 && (
-          <ul className="card mb-3 divide-y divide-line">
-            {workers.map((session) => (
-              <Session key={session.id} session={session} />
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-secondary" disabled={create.isPending} onClick={() => create.mutate('worker')}>
-            <KeyRound className="h-5 w-5" />
-            Create worker token
-          </button>
-        </div>
       </section>
       <section>
         <h2 className="section-title mb-3">Signed-in browsers</h2>

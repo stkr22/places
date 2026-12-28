@@ -3,9 +3,9 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 
-from places.auth import CurrentUser, CurrentWorker, SessionDep
+from places.auth import CurrentUser, SessionDep, require_worker
 from places.schemas.provider import DuePlace, MatchDecision, ProviderName, ProviderReport, UnclearMatch
 from places.services import providers
 from places.services.catalog import load_catalog
@@ -15,10 +15,9 @@ router = APIRouter(tags=["providers"])
 Provider = Annotated[ProviderName, Path()]
 
 
-@router.get("/worker/{provider}/due")
+@router.get("/worker/{provider}/due", dependencies=[Depends(require_worker)])
 async def due(
     provider: Provider,
-    _worker: CurrentWorker,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[DuePlace]:
@@ -26,10 +25,12 @@ async def due(
     return await providers.due_places(session, provider, limit)
 
 
-@router.put("/worker/{provider}/places/{place_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def report(
-    provider: Provider, place_id: uuid.UUID, data: ProviderReport, _worker: CurrentWorker, session: SessionDep
-) -> None:
+@router.put(
+    "/worker/{provider}/places/{place_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_worker)],
+)
+async def report(provider: Provider, place_id: uuid.UUID, data: ProviderReport, session: SessionDep) -> None:
     """Store what a provider says about a place. A person's decision made in the meantime wins."""
     await providers.store_report(session, provider, place_id, data)
 

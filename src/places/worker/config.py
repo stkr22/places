@@ -9,9 +9,9 @@ class WorkerSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
 
-    # Where the app answers, e.g. http://places:8000, and a worker token from its settings page.
+    # Where the app answers, e.g. http://places:8000, and the secret that both share.
     PLACES_URL: str = "http://localhost:8000"
-    PLACES_WORKER_TOKEN: SecretStr
+    PLACES_WORKER_TOKEN: SecretStr = Field(min_length=32)
 
     # Public servers are often overloaded, hence a setting. The main one (overpass-api.de) asks apps to stay away.
     OVERPASS_URL: str = "https://overpass.private.coffee/api/interpreter"
