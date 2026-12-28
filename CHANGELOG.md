@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/stkr22/places/compare/v0.2.0...v0.3.0) (2026-12-28)
+
+
+### Features
+
+* give the worker a shared secret instead of a user's token ([#3](https://github.com/stkr22/places/issues/3)) ([ca15dec](https://github.com/stkr22/places/commit/ca15decc8a08b436855aa80351875e1384869086))
+* make the region a filter of its own ([#4](https://github.com/stkr22/places/issues/4)) ([ddb5ed0](https://github.com/stkr22/places/commit/ddb5ed0f82664d8ccde2174f1638e4b183a0ea16))
+* say what an address or region match is ([#6](https://github.com/stkr22/places/issues/6)) ([1a60e34](https://github.com/stkr22/places/commit/1a60e341752adc9a3462b037518b0021aa1e4b2d))
+
 ## [0.2.0](https://github.com/stkr22/places/compare/v0.1.0...v0.2.0) (2026-12-28)
 
 
