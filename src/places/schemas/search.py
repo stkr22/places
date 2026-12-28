@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from places.schemas.common import Latitude, Longitude, TravelMode
+from places.schemas.common import Latitude, Longitude, PriceLevel, TravelMode
 from places.schemas.place import PlaceSummary
 
 # The limits of the travel-time server.
@@ -37,8 +37,12 @@ class SearchParams(BaseModel):
     tags: list[str] = Field(default=[], description="All of them must match. A cuisine is a tag.")
     collection: str | None = Field(default=None, description="Name or id of a collection.")
     min_rating: float | None = Field(default=None, ge=1, le=5, description="Lowest average rating.")
+    price: list[PriceLevel] = Field(
+        default=[],
+        description="Price levels from 1 (cheap) to 4 (very expensive); any matches, unknown never.",
+    )
     liked: bool | None = Field(default=None, description="Whether the current user liked it on their last rated visit.")
-    visited: bool | None = Field(default=None, description="false gives the wishlist: places without a visit.")
+    visited: bool | None = Field(default=None, description="false gives the places to explore: those without a visit.")
     last_visit_before: date | None = None
     last_visit_after: date | None = None
     open_now: bool = Field(default=False, description="Only places that are open now, or at open_at if given.")
@@ -46,6 +50,14 @@ class SearchParams(BaseModel):
         default=None, description="Only places open at this time; also the departure time for travel times."
     )
     include_unknown_hours: bool = Field(default=False, description="Keep places whose opening hours are unknown.")
+    area: Annotated[
+        str | None,
+        Field(
+            max_length=200,
+            description="City, region or country: only places within its borders. A name, or an id like relation/123. "
+            "Better than an origin with radius_m for questions such as what there is in a city.",
+        ),
+    ] = None
     lat: Latitude | None = Field(default=None, description="Origin latitude.")
     lon: Longitude | None = Field(default=None, description="Origin longitude.")
     origin: Annotated[

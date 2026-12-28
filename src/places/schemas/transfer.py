@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from places.schemas.common import Latitude, Longitude, LongText, Name, Schema, ShortText, Stars, Tags
 
-ImportStatus = Literal["visited", "wishlist"]
+ImportStatus = Literal["visited", "explore"]
 
 
 class ImportEntry(BaseModel):

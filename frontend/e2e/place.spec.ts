@@ -133,3 +133,20 @@ test('links to map apps can be pasted', async ({ page, api, tag }) => {
   await page.getByText('Links to map apps').click();
   await expect(page.getByLabel('OpenStreetMap')).toHaveValue('https://www.openstreetmap.org/node/42');
 });
+
+test('a visit remembers what it cost', async ({ page, api, tag }) => {
+  const { id } = await api.place({ name: `Bill ${tag}` });
+  await page.goto(`/places/${id}`);
+  await page.getByRole('link', { name: 'Log visit' }).click();
+  await page.getByLabel('What did you spend?').fill('1.200');
+  await page.getByRole('button', { name: 'Save visit' }).click();
+  await expect(page.getByRole('alert')).toContainText('84.50');
+  await page.getByLabel('What did you spend?').fill('84,50');
+  await page.getByLabel('Currency').selectOption('CHF');
+  await page.getByRole('button', { name: 'Save visit' }).click();
+  await expect(page.getByText(/Spent CHF\s84\.50/)).toBeVisible();
+
+  // The next bill on the same trip.
+  await page.getByRole('link', { name: 'Log visit' }).click();
+  await expect(page.getByLabel('Currency')).toHaveValue('CHF');
+});

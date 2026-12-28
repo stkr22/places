@@ -53,7 +53,13 @@ async def store_visit(
             await _merge(session, user_id, existing, data)
             return existing, True
     visit = Visit(
-        place_id=place_id, visited_on=visited_on, notes=data.notes, companions=data.companions, created_by=user_id
+        place_id=place_id,
+        visited_on=visited_on,
+        notes=data.notes,
+        companions=data.companions,
+        spent=data.spent,
+        currency=data.currency,
+        created_by=user_id,
     )
     session.add(visit)
     await session.flush()
@@ -67,7 +73,7 @@ async def update_visit(session: AsyncSession, user_id: uuid.UUID, visit_id: uuid
     """Change the given fields of a visit; the rating is the user's own."""
     await begin_write(session)
     visit = await get_visit(session, visit_id)
-    changes = data.model_dump(exclude_unset=True, include={"visited_on", "notes", "companions"})
+    changes = data.model_dump(exclude_unset=True, include={"visited_on", "notes", "companions", "spent", "currency"})
     visit.sqlmodel_update(changes)
     session.add(visit)
     if "dishes" in data.model_fields_set:
@@ -123,6 +129,9 @@ async def _merge(session: AsyncSession, user_id: uuid.UUID, visit: Visit, data: 
     if data.notes and fold(data.notes) not in fold(visit.notes):
         visit.notes = f"{visit.notes}\n{data.notes}".strip()
     visit.companions = clean_list([*visit.companions, *data.companions])
+    if data.spent is not None:
+        # Both saw the same bill, so the newer figure corrects the older one.
+        visit.spent, visit.currency = data.spent, data.currency
     session.add(visit)
     known = {fold(dish.name): dish for dish in await _dishes(session, visit.id)}
     new = [dish for dish in data.dishes if fold(dish.name) not in known]

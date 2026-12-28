@@ -140,3 +140,11 @@ async def test_categories(client: httpx.AsyncClient, add_place: AddPlace, catego
 async def test_every_route_needs_a_login(anon_client: httpx.AsyncClient, method: str, path: str) -> None:
     response = await anon_client.request(method, "/api/v1" + path.replace("{id}", str(uuid.uuid4())))
     assert response.status_code == 401
+
+
+async def test_price_level(client: httpx.AsyncClient, add_place: AddPlace) -> None:
+    place = await add_place(price_level=3)
+    path = f"/api/v1/places/{place['id']}"
+    assert (await client.patch(path, json={"notes": "good"})).json()["price_level"] == 3
+    assert (await client.patch(path, json={"price_level": 5})).status_code == 422
+    assert (await client.patch(path, json={"price_level": None})).json()["price_level"] is None

@@ -8,7 +8,7 @@ import pytest
 
 from places.config import get_settings
 from places.services.travel import TravelClient
-from tests.conftest import AddPlace, FakeGeocoder
+from tests.conftest import AddPlace, FakeBorders, FakeGeocoder
 
 ORIGIN = {"lat": 52.5522, "lon": 13.3939}
 
@@ -24,9 +24,13 @@ async def stored(client: httpx.AsyncClient, add_place: AddPlace) -> dict[str, di
     """A handful of places that differ in what the filters look at."""
     evening = {day: [{"open": "18:00", "close": "02:00"}] for day in ("fri", "sat")}
     places = [
-        await add_place("Trattoria", tags=["italian", "summer"], lat=52.56, lon=13.4, opening_hours=evening),
+        await add_place(
+            "Trattoria", tags=["italian", "summer"], lat=52.56, lon=13.4, opening_hours=evening, price_level=2
+        ),
         await add_place("Osteria", tags=["italian"], lat=52.57, lon=13.42),
-        await add_place("Kunsthalle", "Museum", tags=["art"], lat=52.555, lon=13.402, notes="Café im Erdgeschoß"),
+        await add_place(
+            "Kunsthalle", "Museum", tags=["art"], lat=52.555, lon=13.402, notes="Café im Erdgeschoß", price_level=4
+        ),
         await add_place("Harz", "Hike", lat=51.8, lon=10.6),
     ]
     by_name = {place["name"]: place for place in places}
@@ -53,6 +57,9 @@ async def stored(client: httpx.AsyncClient, add_place: AddPlace) -> dict[str, di
         ({"text": "cafe erdgeschoss"}, {"Kunsthalle"}),
         ({"text": "friedrich kunsthalle"}, {"Kunsthalle"}),
         ({"text": "vitello friedrich"}, set()),
+        ({"area": "relation/1"}, {"Trattoria", "Kunsthalle"}),
+        ({"price": 2}, {"Trattoria"}),
+        ({"price": [2, 4]}, {"Trattoria", "Kunsthalle"}),
         ({"category": "museum"}, {"Kunsthalle"}),
         ({"category": ["Museum", "Hike"]}, {"Kunsthalle", "Harz"}),
         ({"tags": "Italian"}, {"Trattoria", "Osteria"}),
@@ -246,3 +253,27 @@ async def test_unknown_dates_are_not_recent(client: httpx.AsyncClient, add_place
         await client.post(f"/api/v1/places/{place['id']}/visits", json=body)
     await add_place("New")
     assert await names(client) == ["New", "Dated", "Undated"]
+
+
+@pytest.mark.usefixtures("stored")
+async def test_an_area_by_name_says_which_one_was_meant(client: httpx.AsyncClient, borders: FakeBorders) -> None:
+    answer = (await client.get("/api/v1/places", params={"area": "musterstadt"})).json()
+    assert len(answer["results"]) == 2
+    assert answer["notes"] == ["Places within the borders of Musterstadt, Deutschland."]
+    unknown = await client.get("/api/v1/places", params={"area": "Nirgendwo"})
+    assert unknown.status_code >= 400
+    assert "Nirgendwo" in unknown.text
+    borders.down = True
+    unavailable = await client.get("/api/v1/places", params={"area": "musterstadt"})
+    assert unavailable.status_code >= 400
+    assert "radius_m" in unavailable.text
+
+
+async def test_lookup_of_an_area(client: httpx.AsyncClient, borders: FakeBorders) -> None:
+    params = {"name": "Musterstadt", "lat": 52.55, "lon": 13.39}
+    found = await client.get("/api/v1/lookup/area", params=params)
+    assert found.json() == {"id": "relation/1", "name": "Musterstadt"}
+    # Another town of that name elsewhere is not the one that was chosen.
+    assert (await client.get("/api/v1/lookup/area", params={**params, "lat": 48})).json() is None
+    borders.down = True
+    assert (await client.get("/api/v1/lookup/area", params=params)).status_code == 503

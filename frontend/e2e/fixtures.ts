@@ -46,6 +46,7 @@ export const test = base.extend<{ api: Api; tag: string }>({
   page: async ({ page }, use) => {
     // The app then draws its pins on a plain background; no test may need the internet.
     await page.route('https://tiles.openfreemap.org/**', (route) => route.abort());
+    await page.route('**/api/v1/lookup/area?*', (route) => route.fulfill({ json: null }));
     await use(page);
   },
   api: async ({ page }, use) => use(new Api(page)),

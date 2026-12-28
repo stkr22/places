@@ -105,7 +105,7 @@ export function MapPage() {
           ready={results.isCurrent && !results.isLocating}
           selectedId={placeId}
           position={geolocation.position}
-          origin={typeof filters.near === 'object' ? filters.near : undefined}
+          origin={typeof filters.near === 'object' && filters.mode !== 'area' ? filters.near : undefined}
           following={following}
           onStopFollowing={() => setFollowing(false)}
           onSelect={(id) => void navigate({ pathname: `/places/${id}`, search })}

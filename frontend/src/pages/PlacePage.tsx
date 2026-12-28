@@ -17,10 +17,12 @@ import type { FailedUpload } from '../components/Photos';
 import { SharePlaceDialog } from '../components/ShareDialog';
 import { useToast } from '../components/Toast';
 import { CategoryPlate, RatingPlate } from '../components/ui/Plate';
+import { PriceLevel } from '../components/ui/Price';
 import { Stars } from '../components/ui/Stars';
 import { formatDay, plural, toIsoDay } from '../lib/format';
 import { formatRanges, hasHours, WEEKDAY_LABELS, weekdayIn, WEEKDAYS } from '../lib/hours';
 import { imageUrl } from '../lib/images';
+import { formatMoney } from '../lib/money';
 import { sourceName } from '../lib/sources';
 
 export function PlacePage() {
@@ -63,6 +65,7 @@ export function PlacePage() {
           <p className="mt-2 flex items-center gap-2">
             <CategoryPlate category={place.category} size="sm" />
             {place.category.name}
+            {place.price_level && <PriceLevel level={place.price_level} className="ml-2" />}
           </p>
           {place.address && <p className="mt-2 text-muted">{place.address}</p>}
           <RatingSummary place={place} />
@@ -142,7 +145,7 @@ export function PlacePage() {
 
         <section>
           <h2 className="section-title mb-1">{place.visit_count > 0 ? plural(place.visit_count, 'visit') : 'No visits yet'}</h2>
-          {place.visit_count === 0 && <p className="text-muted">This place is on your wishlist until you log a visit.</p>}
+          {place.visit_count === 0 && <p className="text-muted">You find it under “Explore” until you log a visit.</p>}
           <ol className="divide-y divide-line">
             {place.visits.map((visit) => (
               <Visit key={visit.id} place={place} visit={visit} onPhoto={setPhotoId} />
@@ -424,6 +427,7 @@ function Visit({ place, visit, onPhoto }: { place: PlaceRead; visit: VisitRead; 
           ))}
         </ul>
       )}
+      {visit.spent !== null && <p className="text-muted">Spent {formatMoney(visit.spent, visit.currency)}</p>}
       {visit.companions.length > 0 && <p className="text-muted">With {visit.companions.join(', ')}</p>}
       {photos.length > 0 && <PhotoStrip photos={photos} onOpen={onPhoto} className="h-20" />}
     </li>

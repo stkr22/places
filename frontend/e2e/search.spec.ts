@@ -95,8 +95,8 @@ test('filters leave the view alone, a collection and the button move it', async 
   await start('/');
   await page.getByLabel('Search your places').fill(tag);
   await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
-  await page.getByRole('button', { name: 'Wishlist' }).click();
-  await expect(page).toHaveURL(/wishlist/);
+  await page.getByRole('button', { name: 'Explore' }).click();
+  await expect(page).toHaveURL(/explore/);
   await page.waitForTimeout(800);
   expect(await zoom()).toBe(14);
   await page.getByRole('button', { name: 'Show all results on the map' }).click();
@@ -131,4 +131,56 @@ test('a city limits the places to a radius around it', async ({ page, api, tag }
   await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Musterstadt, 50 km' })).toBeVisible();
+});
+
+test('a city with known borders is searched within them', async ({ page, api, tag }) => {
+  await api.place({ name: `Drin ${tag}` });
+  await api.place({ name: `Draußen ${tag}` });
+  await page.route('**/api/v1/lookup?*', (route) =>
+    route.fulfill({ json: [{ name: 'Musterstadt', address: '', lat: 53.55, lon: 10, timezone: 'Europe/Berlin' }] }),
+  );
+  await page.route('**/api/v1/lookup/area?*', (route) => route.fulfill({ json: { id: 'relation/1', name: 'Musterstadt' } }));
+  // The backend tests cover the borders themselves; here it matters what is asked for.
+  await page.route(/api\/v1\/places\?.*area=/, async (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get('area')).toBe('relation/1');
+    expect(url.searchParams.has('lat')).toBe(false);
+    url.searchParams.delete('area');
+    const response = await route.fetch({ url: url.toString() });
+    const answer = (await response.json()) as { results: { name: string }[] };
+    await route.fulfill({ json: { ...answer, results: answer.results.filter(({ name }) => name.startsWith('Drin')) } });
+  });
+  await page.goto(`/?q=${tag}`);
+  await page.getByRole('button', { name: 'Nearby' }).click();
+  await page.getByLabel('A city or address').fill('Muster');
+  await page.getByRole('list', { name: 'Matches' }).getByRole('button').click();
+  await expect(page.getByRole('button', { name: 'Within the borders of Musterstadt' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('slider')).toBeHidden();
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+
+  // The same city, but by distance.
+  await page.getByRole('button', { name: 'Musterstadt', exact: true }).click();
+  await page.getByRole('button', { name: 'Radius' }).click();
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('button', { name: 'Musterstadt, 15 km' })).toBeVisible();
+});
+
+test('filter by price level', async ({ page, api, tag }) => {
+  const { id } = await api.place({ name: `Imbiss ${tag}` });
+  await api.place({ name: `Sterne ${tag}`, price_level: 4 });
+  await page.goto(`/places/${id}/edit`);
+  await page.getByRole('button', { name: 'Price level 1 of 4' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('article').getByRole('img', { name: 'Price level 1 of 4' })).toBeVisible();
+
+  await page.goto(`/?q=${tag}`);
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await page.getByRole('button', { name: 'Price level 1 of 4' }).click();
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+  await expect(page.getByRole('link', { name: `Imbiss ${tag}` })).toBeVisible();
 });

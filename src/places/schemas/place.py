@@ -18,6 +18,7 @@ from places.schemas.common import (
     MapLinks,
     Name,
     OpeningHours,
+    PriceLevel,
     Schema,
     ShortText,
     Tags,
@@ -78,6 +79,7 @@ class PlaceFields(Schema):
     opening_hours_note: ShortText = ""
     # Empty means the default of this server.
     timezone: Timezone = ""
+    price_level: PriceLevel | None = Field(default=None, description="From 1 (cheap) to 4 (very expensive).")
     reservation_url: WebAddress = ""
     reservation_hint: ShortText = ""
     google_place_id: Annotated[str, Field(max_length=300, pattern=r"^[\w-]*$")] = ""
@@ -111,6 +113,7 @@ class PlaceSummary(BaseModel):
     address: str
     category: CategoryRef
     tags: list[str]
+    price_level: int | None = Field(description="From 1 (cheap) to 4 (very expensive); null if unknown.")
     rating_average: float | None = Field(description="Mean of all ratings by everyone.")
     rating_last: float | None = Field(description="Mean of the ratings on the newest rated visit.")
     rating_mine: int | None = Field(description="The current user's rating on their newest rated visit.")

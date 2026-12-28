@@ -20,6 +20,9 @@ class Visit(SQLModel, table=True):
     visited_on: date | None = None
     notes: str = ""
     companions: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    # The whole bill. Only shown and never added up, so a float is exact enough.
+    spent: float | None = None
+    currency: str = Field(default="EUR", sa_column_kwargs={"server_default": "EUR"})
     created_by: uuid.UUID | None = Field(default=None, foreign_key="users.id", ondelete="SET NULL")
     created_at: datetime = Field(default_factory=utcnow, sa_column=Column(utc_datetime_type(), nullable=False))
 

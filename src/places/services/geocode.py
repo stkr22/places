@@ -23,6 +23,12 @@ class GeocoderUnavailableError(Exception):
     """The lookup service did not answer. The message is meant for the user."""
 
 
+def user_agent() -> str:
+    """Return how the app introduces itself to the lookup services."""
+    contact = get_settings().GEOCODER_CONTACT
+    return f"places (+{contact})" if contact else "places"
+
+
 class _Area(BaseModel):
     name: str
     default: bool = False
@@ -74,15 +80,14 @@ class Geocoder:
         return found
 
     async def _request(self, text: str, near: tuple[float, float] | None) -> list[Candidate]:
-        settings = get_settings()
         params: dict[str, str | int] = {"text": text}
         if near:
             params |= {"place": f"{near[0]},{near[1]}", "placeBias": _BIAS}
-        contact = settings.GEOCODER_CONTACT
-        headers = {"User-Agent": f"places (+{contact})" if contact else "places"}
         try:
             async with httpx.AsyncClient(transport=self._transport, timeout=_TIMEOUT_SECONDS) as client:
-                response = await client.get(settings.GEOCODER_URL, params=params, headers=headers)
+                response = await client.get(
+                    get_settings().GEOCODER_URL, params=params, headers={"User-Agent": user_agent()}
+                )
                 response.raise_for_status()
             matches = _MATCHES.validate_json(response.content)
         except (httpx.HTTPError, ValidationError) as error:

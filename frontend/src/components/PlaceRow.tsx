@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import type { PlaceResult } from '../api/types';
 import { formatDay, formatDistance, formatTravel } from '../lib/format';
 import { thumbnailUrl } from '../lib/images';
+import { PriceLevel } from './ui/Price';
 import { CategoryPlate, RatingPlate } from './ui/Plate';
 
 export function PlacePicture({ place }: { place: Pick<PlaceResult, 'cover_photo_id' | 'category'> }) {
@@ -36,7 +37,10 @@ export function PlaceRow({ place, distance, search, current }: Props) {
       <PlacePicture place={place} />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 font-sign text-xl font-bold leading-tight">{place.name}</span>
-        <span className="block truncate text-[0.95rem] text-muted">{place.address || place.category.name}</span>
+        <span className="block truncate text-[0.95rem] text-muted">
+          {place.price_level && <PriceLevel level={place.price_level} className="mr-2" />}
+          {place.address || place.category.name}
+        </span>
         <span className="block truncate text-[0.95rem] text-muted">
           {place.visit_count === 0 ? 'Not visited yet' : `Last visit: ${lastVisit(place.last_visit)}`}
         </span>

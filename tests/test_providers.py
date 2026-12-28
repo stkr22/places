@@ -102,6 +102,8 @@ async def test_provider_values_fill_gaps_and_never_replace_edits(
     found = await read(client, place)
     assert (found["website"], found["website_in_use"], found["phone_in_use"]) == ("", "https://osm.example", "+49 30 1")
     assert (found["tags"], found["provider_tags"]) == (["date night"], ["italian"])
+    # Whatever can be filtered by must also be on offer.
+    assert {tag["name"] for tag in (await client.get("/api/v1/tags")).json()} == {"date night", "italian"}
     assert found["opening_hours"] is None
     assert (found["hours_in_use"]["source"], found["hours_in_use"]["as_of"][:10]) == ("osm", "2026-03-01")
     assert found["open_now"] is True

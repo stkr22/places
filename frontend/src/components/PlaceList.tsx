@@ -111,7 +111,7 @@ export function PlaceList({ results, filters, search, currentId, onReset, onPick
           <li key={place.id} className="[contain-intrinsic-size:auto_90px] [content-visibility:auto]">
             <PlaceRow
               place={place}
-              distance={filters.near && filters.mode === 'radius' ? (place.distance_m ?? undefined) : anchor && !filters.near ? distanceM(anchor, place) : undefined}
+              distance={filters.near && filters.mode === 'radius' ? (place.distance_m ?? undefined) : anchor && (!filters.near || filters.mode === 'area') ? distanceM(anchor, place) : undefined}
               search={search}
               current={place.id === currentId}
             />

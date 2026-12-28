@@ -30,6 +30,8 @@ class Place(SQLModel, table=True):
     )
     opening_hours_note: str = ""
     timezone: str
+    # From 1 (cheap) to 4 (very expensive); null means that nobody said.
+    price_level: int | None = None
     reservation_url: str = ""
     reservation_hint: str = ""
     google_place_id: str = ""

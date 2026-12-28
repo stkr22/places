@@ -1,14 +1,15 @@
 // Filters live in the URL, so that a view can be bookmarked and "back" restores it.
 
 import type { Point } from './geolocation';
+import { PRICE_LEVELS } from './money';
 
 export const MODES = ['walk', 'bike', 'transit', 'car'] as const;
 export type Mode = (typeof MODES)[number];
 export const MODE_LABELS: Record<Mode, string> = { walk: 'On foot', bike: 'Bike', transit: 'Transit', car: 'Car' };
 export const MAX_MINUTES: Record<Mode, number> = { walk: 120, bike: 120, transit: 60, car: 120 };
 
-/** How "near" is limited: by the time it takes to get there, or by the distance alone. */
-export type Reach = Mode | 'radius';
+/** How "near" is limited: by the time it takes to get there, by the distance alone, or by the borders of a city. */
+export type Reach = Mode | 'radius' | 'area';
 export const RADII_KM = [1, 2, 3, 5, 10, 15, 25, 50, 100, 200] as const;
 export const DEFAULT_KM = 15;
 
@@ -18,13 +19,17 @@ export interface Filters {
   tags: string[];
   minRating?: number;
   liked: boolean;
-  wishlist: boolean;
+  prices: number[];
+  /** Places without a visit. */
+  explore: boolean;
   openNow: boolean;
   collection?: string;
   /** "me" follows the user's position. */
   near?: 'me' | Point;
   /** What the point was called when it was looked up. */
   nearName?: string;
+  /** The entry of the city or region in OpenStreetMap, for the mode "area". */
+  area?: string;
   mode: Reach;
   minutes: number;
   km: number;
@@ -41,7 +46,9 @@ function parsePoint(value: string | null): Filters['near'] {
 }
 
 export function readFilters(params: URLSearchParams): Filters {
-  const mode: Reach = params.get('mode') === 'radius' ? 'radius' : (MODES.find((known) => known === params.get('mode')) ?? DEFAULT_MODE);
+  const area = params.get('area') ?? undefined;
+  const isDistance = params.get('mode') === 'radius' || params.get('mode') === 'area';
+  const mode: Reach = isDistance ? (area ? 'area' : 'radius') : (MODES.find((known) => known === params.get('mode')) ?? DEFAULT_MODE);
   const km = Number(params.get('km'));
   const minutes = Math.round(Number(params.get('min'))) || DEFAULT_MINUTES;
   const rating = Number(params.get('rating'));
@@ -51,13 +58,15 @@ export function readFilters(params: URLSearchParams): Filters {
     tags: params.getAll('tag'),
     minRating: rating >= 1 && rating <= 5 ? rating : undefined,
     liked: params.has('liked'),
-    wishlist: params.has('wishlist'),
+    prices: PRICE_LEVELS.filter((level) => params.getAll('price').includes(`${level}`)),
+    explore: params.has('explore'),
     openNow: params.has('open'),
     collection: params.get('collection') ?? undefined,
     near: parsePoint(params.get('near')),
     mode,
+    area,
     nearName: params.get('at') ?? undefined,
-    minutes: mode === 'radius' ? DEFAULT_MINUTES : Math.min(Math.max(minutes, 5), MAX_MINUTES[mode]),
+    minutes: isDistance ? DEFAULT_MINUTES : Math.min(Math.max(minutes, 5), MAX_MINUTES[mode as Mode]),
     km: RADII_KM.find((known) => known === km) ?? DEFAULT_KM,
   };
 }
@@ -69,13 +78,15 @@ export function writeFilters(filters: Filters): URLSearchParams {
   filters.tags.forEach((tag) => params.append('tag', tag));
   if (filters.minRating) params.set('rating', `${filters.minRating}`);
   if (filters.liked) params.set('liked', '1');
-  if (filters.wishlist) params.set('wishlist', '1');
+  filters.prices.forEach((level) => params.append('price', `${level}`));
+  if (filters.explore) params.set('explore', '1');
   if (filters.openNow) params.set('open', '1');
   if (filters.collection) params.set('collection', filters.collection);
   if (filters.near) {
     params.set('near', filters.near === 'me' ? 'me' : `${filters.near.lat.toFixed(5)},${filters.near.lon.toFixed(5)}`);
     params.set('mode', filters.mode);
-    if (filters.mode === 'radius') params.set('km', `${filters.km}`);
+    if (filters.mode === 'area') params.set('area', filters.area ?? '');
+    else if (filters.mode === 'radius') params.set('km', `${filters.km}`);
     else params.set('min', `${filters.minutes}`);
     if (filters.nearName && filters.near !== 'me') params.set('at', filters.nearName);
   }
@@ -83,8 +94,8 @@ export function writeFilters(filters: Filters): URLSearchParams {
 }
 
 /** Changes with the filters that say where to look, as opposed to what for. */
-export function areaKey({ collection, near, mode, minutes, km }: Filters): string {
-  return JSON.stringify(near ? [collection, near, mode, mode === 'radius' ? km : minutes] : collection ? [collection] : '').replace(/^""$/, '');
+export function areaKey({ collection, near, mode, minutes, km, area }: Filters): string {
+  return JSON.stringify(near ? [collection, near, mode, mode === 'area' ? area : mode === 'radius' ? km : minutes] : collection ? [collection] : '').replace(/^""$/, '');
 }
 
 /** Query string for the API. `origin` is missing while the position is still unknown. */
@@ -95,10 +106,13 @@ export function toApiParams(filters: Filters, origin: Point | undefined): string
   filters.tags.forEach((tag) => params.append('tags', tag));
   if (filters.minRating) params.set('min_rating', `${filters.minRating}`);
   if (filters.liked) params.set('liked', 'true');
-  if (filters.wishlist) params.set('visited', 'false');
+  filters.prices.forEach((level) => params.append('price', `${level}`));
+  if (filters.explore) params.set('visited', 'false');
   if (filters.openNow) params.set('open_now', 'true');
   if (filters.collection) params.set('collection', filters.collection);
-  if (origin) {
+  if (filters.near && filters.mode === 'area') {
+    params.set('area', filters.area ?? '');
+  } else if (origin) {
     params.set('lat', origin.lat.toFixed(5));
     params.set('lon', origin.lon.toFixed(5));
     if (filters.mode === 'radius') {
@@ -115,6 +129,7 @@ export function toApiParams(filters: Filters, origin: Point | undefined): string
 /** Says where "near" is, for its chip. */
 export function nearLabel({ near, nearName, mode, minutes, km }: Filters): string {
   if (!near) return 'Nearby';
+  if (mode === 'area') return nearName ?? 'Within borders';
   const limit = mode === 'radius' ? `${km} km` : `${minutes} min, ${MODE_LABELS[mode].toLowerCase()}`;
   if (near === 'me') return limit;
   return nearName ? `${nearName}, ${limit}` : limit;
@@ -122,7 +137,7 @@ export function nearLabel({ near, nearName, mode, minutes, km }: Filters): strin
 
 /** Filters that only show in the filter dialog. */
 export function hiddenFilterCount(filters: Filters): number {
-  return filters.categories.length + filters.tags.length + (filters.minRating ? 1 : 0);
+  return filters.categories.length + filters.tags.length + filters.prices.length + (filters.minRating ? 1 : 0);
 }
 
 export function hasFilters(filters: Filters): boolean {

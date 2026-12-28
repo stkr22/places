@@ -5,7 +5,7 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
-from places.schemas.common import LongText, Name, People, Schema, ShortText, Stars
+from places.schemas.common import Currency, LongText, Name, People, Schema, ShortText, Stars
 
 
 class DishInput(Schema):
@@ -30,6 +30,10 @@ class VisitUpdate(Schema):
     visited_on: date | None = None
     notes: LongText = ""
     companions: People = Field(default=[])
+    spent: float | None = Field(
+        default=None, ge=0, le=1_000_000_000, description="The whole bill, for everyone together. Null if unknown."
+    )
+    currency: Currency = "EUR"
     dishes: list[DishInput] = Field(default=[], max_length=100)
     my_rating: Stars | None = None
 
@@ -58,6 +62,8 @@ class VisitRead(BaseModel):
     visited_on: date | None
     notes: str
     companions: list[str]
+    spent: float | None
+    currency: str = Field(description="Of what was spent; means nothing without it.")
     dishes: list[DishRead]
     ratings: list[RatingRead]
     my_rating: int | None

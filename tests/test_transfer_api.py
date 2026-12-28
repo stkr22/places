@@ -58,13 +58,13 @@ async def test_starred(client: httpx.AsyncClient, categories: dict[str, str]) ->
     common = {"category_id": categories["Other"], "lat": 52.5}
     items = [
         {"name": "A", "lon": 13.4, "status": "visited", **common},
-        {"name": "B", "lon": 11.0, "status": "wishlist", **common},
+        {"name": "B", "lon": 11.0, "status": "explore", **common},
     ]
     for expected in ((2, 1, 0), (0, 0, 2)):
         result = (await client.post("/api/v1/import", json={"items": items})).json()
         assert (result["places_added"], result["visits_added"], result["unchanged"]) == expected
-    wishlist = (await client.get("/api/v1/places", params={"visited": False})).json()["results"]
-    assert [place["name"] for place in wishlist] == ["B"]
+    unvisited = (await client.get("/api/v1/places", params={"visited": False})).json()["results"]
+    assert [place["name"] for place in unvisited] == ["B"]
 
 
 @pytest.mark.parametrize("header", ["Title,Note,URL,Tags,Comment", "Titel,Notiz,URL,Tags,Kommentar"])
@@ -111,7 +111,7 @@ async def test_similar_places_are_not_merged(client: httpx.AsyncClient, categori
 
 
 async def test_a_failed_import_stores_nothing(client: httpx.AsyncClient, categories: dict[str, str]) -> None:
-    good = {"name": "A", "lat": 52.5, "lon": 13.4, "status": "wishlist", "category_id": categories["Other"]}
+    good = {"name": "A", "lat": 52.5, "lon": 13.4, "status": "explore", "category_id": categories["Other"]}
     bad = {**good, "name": "B", "category_id": "00000000-0000-4000-8000-000000000000"}
     assert (await client.post("/api/v1/import", json={"items": [good, bad]})).status_code == 400
 

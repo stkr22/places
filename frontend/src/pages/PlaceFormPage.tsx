@@ -20,6 +20,7 @@ import type { Point } from '../lib/geolocation';
 import { formatRanges, hasHours, parseRanges, WEEKDAY_LABELS, WEEKDAYS } from '../lib/hours';
 import type { Weekday } from '../lib/hours';
 import { iconFor } from '../lib/icons';
+import { PRICE_LEVELS, priceSign } from '../lib/money';
 import { useUnsaved } from '../lib/useUnsaved';
 
 export function PlaceFormPage() {
@@ -63,6 +64,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
   const [osm, setOsm] = useState(knownOsm);
   const [categoryId, setCategoryId] = useState(place?.category.id);
   const [placeTags, setPlaceTags] = useState(place?.tags ?? []);
+  const [price, setPrice] = useState(place?.price_level ?? null);
   const [hours, setHours] = useState<HoursText>(() => {
     const text = emptyHours();
     const stored = place?.opening_hours;
@@ -72,7 +74,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
   const [tried, setTried] = useState(false);
   // Not derived from the hours: the section would close while someone types them.
   const [showsMore, setShowsMore] = useState(!!place);
-  const snapshot = JSON.stringify([point, fields, categoryId, placeTags, hours, osm]);
+  const snapshot = JSON.stringify([point, fields, categoryId, placeTags, price, hours, osm]);
   const [initial] = useState(snapshot);
   const set = (change: Partial<typeof fields>) => setFields({ ...fields, ...change });
 
@@ -93,6 +95,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
         ...point,
         category_id: categoryId,
         tags: placeTags,
+        price_level: price,
         opening_hours: hasHours(parsed) ? parsed : null,
         // Left out if untouched: the worker may have found the entry while the form was open.
         ...(osm.trim() !== knownOsm && { osm_id: osm.trim() }),
@@ -175,6 +178,17 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
               Choose a category.
             </p>
           )}
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-1.5 font-medium">Price</legend>
+          <div className="flex flex-wrap gap-2">
+            {PRICE_LEVELS.map((level) => (
+              <button key={level} type="button" aria-label={`Price level ${level} of 4`} className="chip" aria-pressed={price === level} onClick={() => setPrice(price === level ? null : level)}>
+                {priceSign(level)}
+              </button>
+            ))}
+          </div>
         </fieldset>
 
         <TokenInput label="Tags" value={placeTags} onChange={(next) => setPlaceTags(next.map((tag) => tag.toLowerCase()))} suggestions={tags.map(({ name }) => name)} placeholder="italian, summer" />

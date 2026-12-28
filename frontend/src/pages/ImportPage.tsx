@@ -100,7 +100,7 @@ export function ImportPage() {
             lon,
             category_id: row.categoryId,
             notes: row.entry.notes,
-            status: row.visited ? 'visited' : 'wishlist',
+            status: row.visited ? 'visited' : 'explore',
             stars: row.visited ? row.entry.stars : null,
             visited_on: row.visited ? row.entry.visited_on : null,
           };

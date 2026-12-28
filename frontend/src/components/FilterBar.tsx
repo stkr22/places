@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bookmark, Clock, Heart, Layers, Navigation, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Clock, Compass, Heart, Layers, Navigation, Search, SlidersHorizontal, X } from 'lucide-react';
 
 import { collectionsQuery } from '../api/queries';
 import { hiddenFilterCount, nearLabel } from '../lib/filters';
@@ -42,14 +42,14 @@ export function FilterBar({ filters, onChange, onNearby, onMore }: Props) {
           <SlidersHorizontal className="h-4 w-4" />
           {hidden > 0 ? `Filters: ${hidden}` : 'Filters'}
         </button>
-        <Toggle icon={Heart} label="Liked" on={filters.liked} onToggle={(liked) => onChange({ ...filters, liked, wishlist: false })} />
+        <Toggle icon={Heart} label="Liked" on={filters.liked} onToggle={(liked) => onChange({ ...filters, liked, explore: false })} />
         <Toggle icon={Clock} label="Open now" on={filters.openNow} onToggle={(openNow) => onChange({ ...filters, openNow })} />
         <Toggle
-          icon={Bookmark}
-          label="Wishlist"
-          on={filters.wishlist}
+          icon={Compass}
+          label="Explore"
+          on={filters.explore}
           // A place that was never visited can't be liked, so both together would find nothing.
-          onToggle={(wishlist) => onChange({ ...filters, wishlist, liked: false })}
+          onToggle={(explore) => onChange({ ...filters, explore, liked: false })}
         />
       </div>
     </div>

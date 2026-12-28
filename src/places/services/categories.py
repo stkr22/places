@@ -20,8 +20,8 @@ def list_categories(catalog: Catalog) -> list[CategoryRead]:
 
 
 def list_tags(catalog: Catalog) -> list[TagRead]:
-    """Return all tags in use, the most common first."""
-    counts = Counter(tag for entry in catalog.places.values() for tag in entry.place.tags)
+    """Return all tags in use, also those from outside sources, the most common first."""
+    counts = Counter(tag for entry in catalog.places.values() for tag in entry.all_tags)
     ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     return [TagRead(name=name, place_count=count) for name, count in ordered]
 

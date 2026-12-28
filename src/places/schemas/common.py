@@ -10,6 +10,8 @@ from places.services.text import clean_list, clean_tags
 Latitude = Annotated[float, Field(ge=-90, le=90)]
 Longitude = Annotated[float, Field(ge=-180, le=180)]
 Stars = Annotated[int, Field(ge=1, le=5)]
+PriceLevel = Annotated[int, Field(ge=1, le=4)]
+Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$", examples=["EUR"])]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 # What a form adds to the size of the file in it.
 FORM_OVERHEAD = 64 * 1024

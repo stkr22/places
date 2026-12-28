@@ -1,7 +1,7 @@
 // The signature element: enamel signs for ratings and categories.
 
 import type { CSSProperties } from 'react';
-import { Bookmark } from 'lucide-react';
+import { Compass } from 'lucide-react';
 
 import type { CategoryRef } from '../../api/types';
 import { formatRating } from '../../lib/format';
@@ -12,7 +12,7 @@ const RATING_SIZES = {
   lg: 'h-14 min-w-19 rounded-lg px-3 text-3xl',
 };
 
-/** Average rating. Unrated places get no plate; places still to visit get a bookmark. */
+/** Average rating. Unrated places get no plate; places still to visit get a compass. */
 export function RatingPlate({
   average,
   visited,
@@ -33,11 +33,11 @@ export function RatingPlate({
   return (
     <span
       role="img"
-      aria-label="On your wishlist"
-      title="On your wishlist"
+      aria-label="Still to explore"
+      title="Still to explore"
       className={`inline-flex shrink-0 items-center justify-center border-2 border-line-strong text-muted ${RATING_SIZES[size]}`}
     >
-      <Bookmark className={size === 'lg' ? 'h-7 w-7' : 'h-4 w-4'} />
+      <Compass className={size === 'lg' ? 'h-7 w-7' : 'h-4 w-4'} />
     </span>
   );
 }

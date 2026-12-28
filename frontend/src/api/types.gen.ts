@@ -557,6 +557,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lookup/area": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lookup Area
+         * @description Return the city or region with this name around the point, or null if it has no borders.
+         */
+        get: operations["lookup_area_api_v1_lookup_area_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/import/preview": {
         parameters: {
             query?: never;
@@ -762,6 +782,19 @@ export interface components {
         ApiTokenRead: {
             /** Token */
             token: string;
+        };
+        /**
+         * AreaRead
+         * @description A city, region or country whose borders are known.
+         */
+        AreaRead: {
+            /**
+             * Id
+             * @description Its entry in OpenStreetMap; the search takes it as area.
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * AuthKind
@@ -1203,7 +1236,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "visited" | "wishlist";
+            status: "visited" | "explore";
             /** Stars */
             stars?: number | null;
             /** Visited On */
@@ -1568,6 +1601,11 @@ export interface components {
              */
             timezone: string;
             /**
+             * Price Level
+             * @description From 1 (cheap) to 4 (very expensive).
+             */
+            price_level?: number | null;
+            /**
              * Reservation Url
              * @default
              */
@@ -1625,6 +1663,11 @@ export interface components {
             category: components["schemas"]["CategoryRef"];
             /** Tags */
             tags: string[];
+            /**
+             * Price Level
+             * @description From 1 (cheap) to 4 (very expensive); null if unknown.
+             */
+            price_level: number | null;
             /**
              * Rating Average
              * @description Mean of all ratings by everyone.
@@ -1764,6 +1807,11 @@ export interface components {
             /** Tags */
             tags: string[];
             /**
+             * Price Level
+             * @description From 1 (cheap) to 4 (very expensive); null if unknown.
+             */
+            price_level: number | null;
+            /**
              * Rating Average
              * @description Mean of all ratings by everyone.
              */
@@ -1855,6 +1903,11 @@ export interface components {
             category: components["schemas"]["CategoryRef"];
             /** Tags */
             tags: string[];
+            /**
+             * Price Level
+             * @description From 1 (cheap) to 4 (very expensive); null if unknown.
+             */
+            price_level: number | null;
             /**
              * Rating Average
              * @description Mean of all ratings by everyone.
@@ -1970,6 +2023,11 @@ export interface components {
              * @default
              */
             timezone: string;
+            /**
+             * Price Level
+             * @description From 1 (cheap) to 4 (very expensive).
+             */
+            price_level?: number | null;
             /**
              * Reservation Url
              * @default
@@ -2242,6 +2300,17 @@ export interface components {
              */
             companions: string[];
             /**
+             * Spent
+             * @description The whole bill, for everyone together. Null if unknown.
+             */
+            spent?: number | null;
+            /**
+             * Currency
+             * @default EUR
+             * @example EUR
+             */
+            currency: string;
+            /**
              * Dishes
              * @default []
              */
@@ -2275,6 +2344,13 @@ export interface components {
             notes: string;
             /** Companions */
             companions: string[];
+            /** Spent */
+            spent: number | null;
+            /**
+             * Currency
+             * @description Of what was spent; means nothing without it.
+             */
+            currency: string;
             /** Dishes */
             dishes: components["schemas"]["DishRead"][];
             /** Ratings */
@@ -2307,6 +2383,13 @@ export interface components {
             notes: string;
             /** Companions */
             companions: string[];
+            /** Spent */
+            spent: number | null;
+            /**
+             * Currency
+             * @description Of what was spent; means nothing without it.
+             */
+            currency: string;
             /** Dishes */
             dishes: components["schemas"]["DishRead"][];
             /** Ratings */
@@ -2333,6 +2416,17 @@ export interface components {
              * @default []
              */
             companions: string[];
+            /**
+             * Spent
+             * @description The whole bill, for everyone together. Null if unknown.
+             */
+            spent?: number | null;
+            /**
+             * Currency
+             * @default EUR
+             * @example EUR
+             */
+            currency: string;
             /**
              * Dishes
              * @default []
@@ -2545,9 +2639,11 @@ export interface operations {
                 collection?: string | null;
                 /** @description Lowest average rating. */
                 min_rating?: number | null;
+                /** @description Price levels from 1 (cheap) to 4 (very expensive); any matches, unknown never. */
+                price?: number[];
                 /** @description Whether the current user liked it on their last rated visit. */
                 liked?: boolean | null;
-                /** @description false gives the wishlist: places without a visit. */
+                /** @description false gives the places to explore: those without a visit. */
                 visited?: boolean | null;
                 last_visit_before?: string | null;
                 last_visit_after?: string | null;
@@ -2557,6 +2653,8 @@ export interface operations {
                 open_at?: string | null;
                 /** @description Keep places whose opening hours are unknown. */
                 include_unknown_hours?: boolean;
+                /** @description City, region or country: only places within its borders. A name, or an id like relation/123. Better than an origin with radius_m for questions such as what there is in a city. */
+                area?: string | null;
                 /** @description Origin latitude. */
                 lat?: number | null;
                 /** @description Origin longitude. */
@@ -3416,6 +3514,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Candidate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_area_api_v1_lookup_area_get: {
+        parameters: {
+            query: {
+                name: string;
+                lat: number;
+                lon: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AreaRead"] | null;
                 };
             };
             /** @description Validation Error */

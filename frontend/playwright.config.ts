@@ -61,6 +61,8 @@ export default defineConfig({
         SESSION_COOKIE_SECURE: 'false',
         DATABASE_URL: 'sqlite+aiosqlite:///./places-e2e.db',
         PHOTO_DIR: 'photos-e2e',
+        // Nothing answers there: no test may ask the public servers.
+        BORDERS_URL: 'http://127.0.0.1:9',
         DEV_AUTH_BYPASS: 'true',
         FRONTEND_URL: FRONTEND,
         // Nothing listens there: tests must not depend on, or bother, the public service.

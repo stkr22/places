@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bike, Car, CircleDot, Footprints, LocateFixed, MapPinned, TrainFront } from 'lucide-react';
+import { Bike, Car, CircleDot, Footprints, LocateFixed, Map as MapIcon, MapPinned, TrainFront } from 'lucide-react';
 
-import { categoriesQuery, collectionsQuery, lookupQuery, tagsQuery } from '../api/queries';
+import { areaQuery, categoriesQuery, collectionsQuery, lookupQuery, tagsQuery } from '../api/queries';
 import type { Candidate } from '../api/types';
 import { inTreeOrder } from '../lib/collections';
 import { MAX_MINUTES, MODE_LABELS, MODES, RADII_KM } from '../lib/filters';
 import type { Filters, Reach } from '../lib/filters';
 import { GEOLOCATION_HELP, startGeolocation, useGeolocation } from '../lib/geolocation';
 import { iconFor } from '../lib/icons';
+import { PRICE_LEVELS, priceSign } from '../lib/money';
 import { Dialog } from './ui/Dialog';
 
 interface Props {
@@ -17,12 +18,17 @@ interface Props {
   onClose: () => void;
 }
 
-const toggle = (list: string[], item: string) => (list.includes(item) ? list.filter((known) => known !== item) : [...list, item]);
+const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((known) => known !== item) : [...list, item]);
+
+/** Outside sources bring over a hundred tags; more than this many hide the collections below. */
+const COMMON_TAGS = 15;
 
 export function FilterDialog({ filters, onApply, onClose }: Props) {
   const [draft, setDraft] = useState(filters);
   const { data: categories = [] } = useQuery(categoriesQuery);
   const { data: tags = [] } = useQuery(tagsQuery);
+  const [showsAllTags, setShowsAllTags] = useState(false);
+  const shownTags = showsAllTags ? tags : tags.filter(({ name }, index) => index < COMMON_TAGS || filters.tags.includes(name));
   const { data: collections = [] } = useQuery(collectionsQuery);
   return (
     <Dialog
@@ -33,7 +39,7 @@ export function FilterDialog({ filters, onApply, onClose }: Props) {
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => setDraft({ ...draft, categories: [], tags: [], minRating: undefined, collection: undefined })}
+            onClick={() => setDraft({ ...draft, categories: [], tags: [], prices: [], minRating: undefined, collection: undefined })}
           >
             Reset
           </button>
@@ -74,9 +80,23 @@ export function FilterDialog({ filters, onApply, onClose }: Props) {
             </button>
           ))}
         </Group>
+        <Group label="Price">
+          {PRICE_LEVELS.map((level) => (
+            <button
+              key={level}
+              type="button"
+              aria-label={`Price level ${level} of 4`}
+              className="chip"
+              aria-pressed={draft.prices.includes(level)}
+              onClick={() => setDraft({ ...draft, prices: toggle(draft.prices, level) })}
+            >
+              {priceSign(level)}
+            </button>
+          ))}
+        </Group>
         {tags.length > 0 && (
           <Group label="Tags">
-            {tags.map(({ name }) => (
+            {shownTags.map(({ name }) => (
               <button
                 key={name}
                 type="button"
@@ -87,6 +107,11 @@ export function FilterDialog({ filters, onApply, onClose }: Props) {
                 {name}
               </button>
             ))}
+            {shownTags.length < tags.length && (
+              <button type="button" className="min-h-11 px-2 underline underline-offset-4" onClick={() => setShowsAllTags(true)}>
+                Show all {tags.length} tags
+              </button>
+            )}
           </Group>
         )}
         {collections.length > 0 && (
@@ -118,8 +143,9 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-const REACH_ICONS: Record<Reach, typeof Bike> = { walk: Footprints, bike: Bike, transit: TrainFront, car: Car, radius: CircleDot };
-const REACHES: Reach[] = [...MODES, 'radius'];
+type Limit = Exclude<Reach, 'area'>;
+const REACH_ICONS: Record<Limit, typeof Bike> = { walk: Footprints, bike: Bike, transit: TrainFront, car: Car, radius: CircleDot };
+const REACHES: Limit[] = [...MODES, 'radius'];
 
 interface NearbyProps extends Props {
   /** Closes the dialog and lets the user tap the map. */
@@ -127,12 +153,18 @@ interface NearbyProps extends Props {
 }
 
 export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyProps) {
-  const [draft, setDraft] = useState<Filters>({ ...filters, near: filters.near ?? 'me' });
+  const [chosen, setDraft] = useState<Filters>({ ...filters, near: filters.near ?? 'me' });
   const { status } = useGeolocation();
-  const help = draft.near === 'me' ? GEOLOCATION_HELP[status] : undefined;
+  const point = typeof chosen.near === 'object' ? chosen.near : undefined;
+  const hasName = !!point && !!chosen.nearName;
+  const { data: area, isFetching } = useQuery({ ...areaQuery(chosen.nearName ?? '', point ?? { lat: 0, lon: 0 }), enabled: hasName });
+  const help = chosen.near === 'me' ? GEOLOCATION_HELP[status] : undefined;
   // Whoever names a city means the city, not the way there; a choice already made stays.
   const [choseReach, setChoseReach] = useState(!!filters.near);
+  const draft: Filters = hasName && area && !choseReach ? { ...chosen, mode: 'area', area: area.id } : chosen;
   const isRadius = draft.mode === 'radius';
+  // Applied before the answer, the choice would silently mean the radius.
+  const isWaiting = hasName && isFetching && !choseReach;
   return (
     <Dialog
       title="Where?"
@@ -147,13 +179,13 @@ export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyP
           <button
             type="button"
             className="btn-primary"
-            disabled={!!help}
+            disabled={!!help || isWaiting}
             onClick={() => {
               if (draft.near === 'me') startGeolocation();
               onApply(draft);
             }}
           >
-            Show places
+            {isWaiting ? 'Looking for borders' : 'Show places'}
           </button>
         </>
       }
@@ -166,13 +198,13 @@ export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyP
             aria-pressed={draft.near === 'me'}
             onClick={() => {
               startGeolocation();
-              setDraft({ ...draft, near: 'me', nearName: undefined });
+              setDraft({ ...draft, near: 'me', nearName: undefined, mode: draft.mode === 'area' ? 'radius' : draft.mode });
             }}
           >
             <LocateFixed className="h-4 w-4" />
             Where I am
           </button>
-          <button type="button" className="chip" aria-pressed={draft.near !== 'me' && !draft.nearName} onClick={() => onPickPoint(draft)}>
+          <button type="button" className="chip" aria-pressed={draft.near !== 'me' && !draft.nearName} onClick={() => onPickPoint({ ...draft, mode: draft.mode === 'area' ? 'radius' : draft.mode })}>
             <MapPinned className="h-4 w-4" />
             {typeof draft.near === 'object' && !draft.nearName ? 'Another point on the map' : 'A point on the map'}
           </button>
@@ -182,9 +214,11 @@ export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyP
             </button>
           )}
           <PlaceLookup
-            onChoose={({ name, lat, lon }) =>
-              setDraft({ ...draft, near: { lat, lon }, nearName: name, mode: choseReach ? draft.mode : 'radius' })
-            }
+            onChoose={({ name, lat, lon }) => {
+              const keepsReach = choseReach && draft.mode !== 'area';
+              setChoseReach(keepsReach);
+              setDraft({ ...draft, near: { lat, lon }, nearName: name, area: undefined, mode: keepsReach ? draft.mode : 'radius' });
+            }}
           />
           {help && (
             <p role="alert" className="text-warn">
@@ -194,6 +228,20 @@ export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyP
         </Group>
         <fieldset>
           <legend className="mb-2 font-medium">Within reach</legend>
+          {hasName && area && (
+            <button
+              type="button"
+              aria-pressed={draft.mode === 'area'}
+              className="mb-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-line px-4 font-medium hover:border-line-strong aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
+              onClick={() => {
+                setChoseReach(true);
+                setDraft({ ...draft, mode: 'area', area: area.id });
+              }}
+            >
+              <MapIcon className="h-5 w-5" />
+              Within the borders of {draft.nearName}
+            </button>
+          )}
           <div className="grid grid-cols-5 gap-2">
             {REACHES.map((mode) => {
               const Icon = REACH_ICONS[mode];
@@ -215,24 +263,27 @@ export function NearbyDialog({ filters, onApply, onClose, onPickPoint }: NearbyP
             })}
           </div>
         </fieldset>
-        <label className="block">
-          <span className="mb-1 flex items-baseline justify-between font-medium">
-            At most
-            <output className="font-sign text-3xl font-bold tabular-nums">{isRadius ? `${draft.km} km` : `${draft.minutes} min`}</output>
-          </span>
-          <input
-            type="range"
-            {...(draft.mode === 'radius'
-              ? { min: 0, max: RADII_KM.length - 1, step: 1, value: RADII_KM.findIndex((km) => km === draft.km), 'aria-valuetext': `${draft.km} km` }
-              : { min: 5, max: MAX_MINUTES[draft.mode], step: 5, value: draft.minutes })}
-            aria-label={isRadius ? 'Distance at most' : 'Minutes at most'}
-            className="h-11 w-full accent-accent"
-            onChange={(event) => {
-              const value = Number(event.target.value);
-              setDraft(isRadius ? { ...draft, km: RADII_KM[value] ?? draft.km } : { ...draft, minutes: value });
-            }}
-          />
-        </label>
+        {draft.mode !== 'area' && (
+          <label className="block">
+            <span className="mb-1 flex items-baseline justify-between font-medium">
+              At most
+              <output className="font-sign text-3xl font-bold tabular-nums">{isRadius ? `${draft.km} km` : `${draft.minutes} min`}</output>
+            </span>
+            <input
+              type="range"
+              {...(draft.mode === 'radius'
+                ? { min: 0, max: RADII_KM.length - 1, step: 1, value: RADII_KM.findIndex((km) => km === draft.km), 'aria-valuetext': `${draft.km} km` }
+                : { min: 5, max: MAX_MINUTES[draft.mode], step: 5, value: draft.minutes })}
+              aria-label={isRadius ? 'Distance at most' : 'Minutes at most'}
+              className="h-11 w-full accent-accent"
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                setChoseReach(true);
+                setDraft(isRadius ? { ...draft, km: RADII_KM[value] ?? draft.km } : { ...draft, minutes: value });
+              }}
+            />
+          </label>
+        )}
       </div>
     </Dialog>
   );

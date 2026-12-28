@@ -36,7 +36,7 @@ copy, without the photo files.
 | `SESSION_SECRET_KEY` | **secret**, `openssl rand -hex 32`. Changing it signs everyone out and invalidates all API tokens |
 | `TRAVEL_TIME_URL` | `http://<service>.<namespace>.svc:<port>/mcp` of travel-time-mcp. Without it, travel times are rough guesses |
 | `TRAVEL_TIME_TOKEN` | **secret**, the bearer token of travel-time-mcp |
-| `GEOCODER_CONTACT` | a URL or an email address. The app looks up addresses at Transitous itself, because travel-time-mcp only takes coordinates. The usage policy asks for a contact; none is sent until this is set |
+| `GEOCODER_CONTACT` | a URL or an email address. The app looks up addresses at Transitous itself, because travel-time-mcp only takes coordinates, and the borders of cities at Nominatim. Both usage policies ask for a contact; none is sent until this is set |
 | `MAP_START_LAT`, `MAP_START_LON`, `MAP_START_ZOOM` | optional: what the map shows before there are any places, such as the home city with zoom 11. Default: all of Europe |
 
 `PHOTO_DIR` and `STATIC_DIR` are set in the image. Leave `DEV_AUTH_BYPASS` unset. All other settings have defaults, see
@@ -58,8 +58,8 @@ copy, without the photo files.
 - Allow request bodies of up to 21 MB, for photos. The app itself refuses anything larger, and more than 1 MB on all
   paths except uploads and imports.
 - Allow responses that take up to 30 seconds: the first public transport search from a new spot is slow.
-- Egress: DNS, Zitadel, travel-time-mcp and `api.transitous.org` on port 443. Map tiles come from
-  `tiles.openfreemap.org`, but the browser fetches those itself.
+- Egress: DNS, Zitadel, travel-time-mcp, `api.transitous.org` and `nominatim.openstreetmap.org` on port 443.
+  Map tiles come from `tiles.openfreemap.org`, but the browser fetches those itself.
 
 ## Monitoring
 

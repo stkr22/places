@@ -5,6 +5,7 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 import { api } from './client';
 import type {
+  AreaRead,
   AuthSessionRead,
   Candidate,
   CategoryRead,
@@ -17,6 +18,7 @@ import type {
   TagRead,
   UnclearMatch,
 } from './types';
+import type { Point } from '../lib/geolocation';
 
 export const meQuery = queryOptions({
   queryKey: ['me'] as const,
@@ -88,5 +90,17 @@ export const lookupQuery = (text: string) =>
     staleTime: Infinity,
     retry: false,
     // The form says so next to the field and offers other ways.
+    meta: { errorToast: false },
+  });
+
+/** Null if the point's name has no borders, as with a street. */
+export const areaQuery = (name: string, { lat, lon }: Point) =>
+  queryOptions({
+    queryKey: ['area', name, lat, lon] as const,
+    queryFn: ({ signal }) =>
+      api<AreaRead | null>(`/api/v1/lookup/area?${new URLSearchParams({ name, lat: `${lat}`, lon: `${lon}` })}`, { signal }),
+    staleTime: Infinity,
+    retry: false,
+    // The radius is there instead.
     meta: { errorToast: false },
   });

@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     # sending it is the operator's decision.
     GEOCODER_URL: str = "https://api.transitous.org/api/v1/geocode"
     GEOCODER_CONTACT: str = ""
+    # Borders of cities and regions, from a Nominatim server. Same contact, same reason.
+    BORDERS_URL: str = "https://nominatim.openstreetmap.org"
 
     LOG_LEVEL: str = "INFO"
 

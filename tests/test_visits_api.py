@@ -107,3 +107,23 @@ async def test_newest_verdict_on_a_dish_counts(client: httpx.AsyncClient, add_pl
         },
     )
     assert (await client.get(f"/api/v1/places/{place['id']}")).json()["liked_dishes"] == ["Tiramisu"]
+
+
+async def test_what_a_visit_cost(
+    client: httpx.AsyncClient, other_client: httpx.AsyncClient, add_place: AddPlace
+) -> None:
+    place = await add_place()
+    path = f"/api/v1/places/{place['id']}/visits"
+    first = (await client.post(path, json={"visited_on": "2026-10-03", "spent": 84.5})).json()
+    assert (first["spent"], first["currency"]) == (84.5, "EUR")
+    # Whoever says nothing about the bill changes nothing about it.
+    merged = (await other_client.post(path, json={"visited_on": "2026-10-03", "my_rating": 4})).json()
+    assert (merged["merged"], merged["spent"]) == (True, 84.5)
+    merged = (await other_client.post(path, json={"visited_on": "2026-10-03", "spent": 9000, "currency": "JPY"})).json()
+    assert (merged["spent"], merged["currency"]) == (9000, "JPY")
+
+    visit = f"/api/v1/visits/{first['id']}"
+    assert (await client.patch(visit, json={"notes": "good"})).json()["spent"] == 9000
+    assert (await client.patch(visit, json={"spent": None})).json()["spent"] is None
+    for wrong in ({"spent": -1}, {"spent": 5, "currency": "euro"}):
+        assert (await client.patch(visit, json=wrong)).status_code == 422

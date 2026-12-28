@@ -20,6 +20,7 @@ class FoundPlace(BaseModel):
     category: str
     tags: list[str]
     provider_tags: list[str]
+    price_level: int | None = Field(description="From 1 (cheap) to 4 (very expensive); null if unknown.")
     rating_average: float | None
     rating_last: float | None
     rating_mine: int | None

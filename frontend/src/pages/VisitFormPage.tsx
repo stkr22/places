@@ -18,6 +18,7 @@ import { Field } from '../components/ui/Field';
 import { StarsInput } from '../components/ui/Stars';
 import { TokenInput } from '../components/ui/TokenInput';
 import { daysAgo } from '../lib/format';
+import { CURRENCIES, lastCurrency, parseAmount, rememberCurrency } from '../lib/money';
 import { useUnsaved } from '../lib/useUnsaved';
 
 export function VisitFormPage() {
@@ -36,11 +37,14 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
   const [notes, setNotes] = useState(visit?.notes ?? '');
   const [dishes, setDishes] = useState<DishRead[]>(visit?.dishes ?? []);
   const [companions, setCompanions] = useState(visit?.companions ?? []);
+  const [amount, setAmount] = useState(visit?.spent ? `${visit.spent}` : visit?.spent === 0 ? '0' : '');
+  const [currency, setCurrency] = useState(visit?.spent != null ? visit.currency : lastCurrency);
+  const spent = parseAmount(amount);
   const [files, setFiles] = useState<File[]>([]);
   const [separate, setSeparate] = useState(false);
   // Set once the visit itself is stored and only photos are missing.
   const [stored, setStored] = useState<{ id: string; failed: FailedUpload[] }>();
-  const snapshot = JSON.stringify([rating, day, notes, dishes, companions, files.length]);
+  const snapshot = JSON.stringify([rating, day, notes, dishes, companions, amount, amount && currency, files.length]);
   const [initial] = useState(snapshot);
   const sameDay = visit || !day ? undefined : place.visits.find((entry) => entry.visited_on === day);
 
@@ -51,6 +55,8 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
         visited_on: day,
         notes,
         companions,
+        spent: spent ?? null,
+        currency,
         dishes: dishes.filter((dish) => dish.name.trim()),
         my_rating: rating,
       };
@@ -60,6 +66,7 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
       return { id: saved.id, failed: files.length > 0 ? await uploadAll(place.id, files, saved.id) : [] };
     },
     onSuccess: ({ failed }) => {
+      if (spent) rememberCurrency(currency);
       if (failed.length === 0) notify(visit ? 'Visit changed' : 'Visit logged');
     },
   });
@@ -79,7 +86,8 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    send();
+    if (spent === undefined) document.getElementById('spent')?.focus();
+    else send();
   };
   // People who came along before are the likeliest companions.
   const known = [...new Set(place.visits.flatMap((entry) => entry.companions))];
@@ -141,6 +149,8 @@ function VisitForm({ place, visit }: { place: PlaceRead; visit?: VisitRead }) {
         <DishesInput dishes={dishes} onChange={setDishes} suggestions={knownDishes} />
         <TokenInput label="Who came along?" value={companions} onChange={setCompanions} suggestions={known} placeholder="Names" />
 
+        <SpentInput amount={amount} currency={currency} isWrong={spent === undefined} onAmount={setAmount} onCurrency={setCurrency} />
+
         <div>
           <p className="mb-1.5 font-medium">Photos</p>
           <PendingPhotos files={files} onRemove={(file) => setFiles(files.filter((known) => known !== file))} />
@@ -193,6 +203,44 @@ function DayInput({ day, onChange }: { day: string | null; onChange: (day: strin
         />
       </div>
     </fieldset>
+  );
+}
+
+interface SpentProps {
+  amount: string;
+  currency: string;
+  isWrong: boolean;
+  onAmount: (amount: string) => void;
+  onCurrency: (currency: string) => void;
+}
+
+function SpentInput({ amount, currency, isWrong, onAmount, onCurrency }: SpentProps) {
+  return (
+    <div>
+      <label htmlFor="spent" className="mb-1.5 block font-medium">
+        What did you spend?
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="spent"
+          inputMode="decimal"
+          autoComplete="off"
+          value={amount}
+          aria-invalid={isWrong}
+          aria-describedby="spent-message"
+          className="field flex-1 aria-[invalid=true]:border-danger"
+          onChange={(event) => onAmount(event.target.value)}
+        />
+        <select aria-label="Currency" value={currency} className="field w-28" onChange={(event) => onCurrency(event.target.value)}>
+          {[...new Set([currency, ...CURRENCIES])].sort().map((code) => (
+            <option key={code}>{code}</option>
+          ))}
+        </select>
+      </div>
+      <p id="spent-message" role={isWrong ? 'alert' : undefined} className={`mt-1.5 text-[0.95rem] ${isWrong ? 'text-danger' : 'text-muted'}`}>
+        {isWrong ? 'Write it like 84.50 or 1200.' : 'The whole bill, for everyone together.'}
+      </p>
+    </div>
   );
 }
 

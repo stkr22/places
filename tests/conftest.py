@@ -34,7 +34,9 @@ from places.db import get_db
 from places.main import app
 from places.models import Category, User
 from places.schemas.lookup import Candidate
+from places.services import borders as border_service
 from places.services import geocode
+from places.services.borders import Area
 from places.services.geocode import GeocoderUnavailableError
 
 type AddPlace = Callable[..., Awaitable[dict[str, Any]]]
@@ -155,6 +157,34 @@ def photo_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Keep photo files out of the working directory."""
     monkeypatch.setattr(get_settings(), "PHOTO_DIR", str(tmp_path / "photos"))
     return tmp_path / "photos"
+
+
+class FakeBorders:
+    """Knows one square town."""
+
+    town = Area(
+        "relation/1",
+        "Musterstadt",
+        "Musterstadt, Deutschland",
+        [[(13.3, 52.5), (13.41, 52.5), (13.41, 52.6), (13.3, 52.6), (13.3, 52.5)]],
+    )
+    down = False
+
+    async def around(self, name: str, lat: float, lon: float) -> Area | None:
+        if self.down:
+            raise GeocoderUnavailableError("The lookup of borders doesn't answer right now")
+        return self.town if name == self.town.name and self.town.contains(lat, lon) else None
+
+    async def find(self, area: str) -> Area | None:
+        return await self.around(self.town.name if area in {"relation/1", "musterstadt"} else area, 52.55, 13.35)
+
+
+@pytest.fixture(autouse=True)
+def borders(monkeypatch: pytest.MonkeyPatch) -> FakeBorders:
+    """No test asks the real lookup of borders."""
+    fake = FakeBorders()
+    monkeypatch.setattr(border_service, "_lookup", fake)
+    return fake
 
 
 class FakeGeocoder:
