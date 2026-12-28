@@ -177,3 +177,6 @@ frontend/playwright-report/
 # Personal data from Apple Maps and everything derived from it. This repository is public.
 MapsSync_*
 /apple-maps-export*/
+
+# Chart dependencies, fetched with: helm dependency build charts/places
+/charts/*/charts/

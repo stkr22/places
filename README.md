@@ -12,6 +12,8 @@ It keeps your favourite places with notes, photos, ratings and a log of visits, 
 - **Share:** send a place or a whole collection as text with Google Maps and Apple Maps links. Friends need neither this
   app nor an account, and ratings, visits and photos are never included.
 - **Navigate:** one tap opens directions in Google Maps.
+- **Install:** add it to the home screen of a phone, or install it from a desktop browser. It opens in a window of its
+  own; it needs a connection.
 - **Agents:** an MCP server at `/mcp`, with tokens created under Settings.
 - **Import and export:** starred places, reviews and saved lists from Google Takeout; JSON and GeoJSON out.
 
@@ -31,11 +33,12 @@ cd frontend && npm ci && npm run dev             # UI on :5173, proxies /api and
 With `DEV_AUTH_BYPASS=true`, open <http://localhost:5173/auth/dev-login> to sign in as a demo user.
 
 See [docs/development.md](docs/development.md) for checks, end-to-end tests, migrations and the generated API client, and
-[docs/deployment.md](docs/deployment.md) for running it on a cluster.
+[docs/deployment.md](docs/deployment.md) for running it on a cluster with the Helm chart.
 The settings are documented in `src/places/config.py`.
 
 ## Releases
 
 release-please opens a release PR from the conventional commits on `main`. Merging it creates the GitHub release, which
-publishes `ghcr.io/stkr22/places`. The repository needs the secrets `APP_ID` and `APP_PRIVATE_KEY`. Run
-`alembic upgrade head` from the image before starting a new version.
+publishes the image `ghcr.io/stkr22/places` and the chart `oci://ghcr.io/stkr22/charts/places` with the same version.
+The repository needs the secrets `APP_ID` and `APP_PRIVATE_KEY`. The chart runs the migrations; without it,
+run `alembic upgrade head` from the image before starting a new version.

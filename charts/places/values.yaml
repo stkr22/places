@@ -1,0 +1,185 @@
+# The first block is what every installation sets. Everything below it is the values format of the bjw-s common
+# library, so whatever that offers (node selectors, ingress, network policies, ...) can be set here as well:
+# https://bjw-s-labs.github.io/helm-charts/docs/app-template/reference/
+
+# Host name without https://, such as places.example.com
+host: ""
+
+# One image for the app, its migrations and the worker, so that they can't end up on different versions.
+image:
+  repository: ghcr.io/stkr22/places
+  # Empty: the version this chart was released with.
+  tag: ""
+
+oidc:
+  issuerUrl: ""
+  clientId: ""
+
+# Secrets are never values of this chart. Create them yourself; the keys become environment variables.
+# The app's: SESSION_SECRET_KEY, OIDC_CLIENT_SECRET and, with travel-time-mcp, TRAVEL_TIME_TOKEN
+existingSecret: places
+# The worker's: PLACES_WORKER_TOKEN. Apart from the first one, because the worker must not see the app's secrets.
+workerExistingSecret: places-worker
+
+defaultPodOptions:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    runAsGroup: 1001
+    fsGroup: 1001
+    # Without this, every start walks through all photos.
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+
+controllers:
+  main:
+    # A fixed name. Otherwise turning on the worker renames this deployment, and for a moment an old and a new pod
+    # write to the same database.
+    forceRename: "{{ .Release.Name }}"
+    # SQLite has a single writer: never raise the replicas, never roll.
+    replicas: 1
+    strategy: Recreate
+    initContainers:
+      migrate:
+        image: &image
+          repository: "{{ .Values.image.repository }}"
+          tag: "{{ .Values.image.tag | default .Chart.AppVersion }}"
+        command: [alembic, upgrade, head]
+        env:
+          DATABASE_URL: &database sqlite+aiosqlite:////data/places.db
+        envFrom: &secret
+          - secret: "{{ .Values.existingSecret }}"
+        resources: &resources
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            # Large photos are decoded one at a time, but one can briefly need several hundred megabytes.
+            memory: 1Gi
+        securityContext: &locked
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+    containers:
+      main:
+        image: *image
+        # More settings, such as TRAVEL_TIME_URL or GEOCODER_CONTACT: docs/deployment.md
+        env:
+          DATABASE_URL: *database
+          FRONTEND_URL: 'https://{{ required "host is required" .Values.host }}'
+          OIDC_ISSUER_URL: '{{ required "oidc.issuerUrl is required" .Values.oidc.issuerUrl }}'
+          OIDC_CLIENT_ID: '{{ required "oidc.clientId is required" .Values.oidc.clientId }}'
+          OIDC_REDIRECT_URI: "https://{{ .Values.host }}/auth/callback"
+        envFrom: *secret
+        probes:
+          liveness:
+            enabled: true
+            type: HTTP
+            path: /healthz
+            port: &port 8000
+          readiness:
+            enabled: true
+            type: HTTP
+            path: /readyz
+            port: *port
+          startup:
+            enabled: true
+            type: HTTP
+            path: /healthz
+            port: *port
+        resources: *resources
+        securityContext: *locked
+
+  # Fills in opening hours and contacts from OpenStreetMap. Turn it on once the app runs, because its token is
+  # created there, under Settings.
+  worker:
+    enabled: false
+    forceRename: "{{ .Release.Name }}-worker"
+    replicas: 1
+    strategy: Recreate
+    containers:
+      main:
+        image: *image
+        command: [python, -m, places.worker]
+        env:
+          PLACES_URL: "http://{{ .Release.Name }}.{{ .Release.Namespace }}.svc:8000"
+        envFrom:
+          - secret: "{{ .Values.workerExistingSecret }}"
+        ports:
+          - name: metrics
+            containerPort: 9100
+        resources:
+          requests:
+            cpu: 10m
+            memory: 96Mi
+          limits:
+            memory: 256Mi
+        securityContext: *locked
+
+service:
+  main:
+    controller: main
+    forceRename: "{{ .Release.Name }}"
+    ports:
+      http:
+        port: *port
+
+route:
+  main:
+    enabled: false
+    hostnames:
+      - "{{ .Values.host }}"
+    # Your gateway, for example [{name: internal, namespace: gateway, sectionName: https}]
+    parentRefs: []
+    rules:
+      - backendRefs:
+          - identifier: main
+            port: *port
+        matches:
+          - path:
+              type: PathPrefix
+              value: /
+      # The metrics have no login. A rule without a backend answers with an error instead of passing the request on.
+      - backendRefs: []
+        matches:
+          - path:
+              type: PathPrefix
+              value: /metrics
+
+persistence:
+  # The database and the photos. They can't be fetched again, so include this volume in a backup.
+  data:
+    type: persistentVolumeClaim
+    forceRename: "{{ .Release.Name }}-data"
+    accessMode: ReadWriteOnce
+    size: 10Gi
+    # Keeps the volume when the release is uninstalled.
+    retain: true
+    advancedMounts:
+      main:
+        migrate:
+          - path: /data
+        main:
+          - path: /data
+  tmp:
+    type: emptyDir
+    globalMounts:
+      - path: /tmp
+
+# Both need the Prometheus operator.
+serviceMonitor:
+  main:
+    enabled: false
+    serviceName: "{{ .Release.Name }}"
+    endpoints:
+      - port: http
+        path: /metrics
+podMonitor:
+  worker:
+    enabled: false
+    controller:
+      identifier: worker
+    podMetricsEndpoints:
+      - port: metrics

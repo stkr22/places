@@ -1,6 +1,39 @@
 # Deployment
 
-What the app needs from the cluster. The manifests live elsewhere.
+The Helm chart in `charts/places` sets up everything described here. The rest of this page says what the app needs, for
+checking the chart's values or for writing manifests without it.
+
+## Helm chart
+
+Create a secret `places` with `SESSION_SECRET_KEY` and `OIDC_CLIENT_SECRET` in the namespace first, then:
+
+```yaml
+# values.yaml
+host: places.example.com
+oidc:
+  issuerUrl: https://id.example.com
+  clientId: "123456789"
+route:
+  main:
+    enabled: true
+    parentRefs:
+      - name: <gateway>
+        namespace: <namespace of the gateway>
+```
+
+```bash
+helm install places oci://ghcr.io/stkr22/charts/places --namespace places --values values.yaml
+```
+
+- The chart is built on the [bjw-s common library](https://bjw-s-labs.github.io/helm-charts/), so all its values work
+  here too, such as `ingress`, `networkpolicies` or `persistence.data.storageClass`. More settings of the app go under
+  `controllers.main.containers.main.env`.
+- With an `ingress` instead of the `route`, block `/metrics` yourself. The route already does.
+- Network policies are not included, because they depend on the cluster. The egress each part needs is listed below.
+- The worker: create its token in the app, store it as `PLACES_WORKER_TOKEN` in a secret `places-worker`, and set
+  `controllers.worker.enabled: true`.
+- `serviceMonitor.main.enabled` and `podMonitor.worker.enabled` need the Prometheus operator.
+- Uninstalling keeps the volume. To use an existing one, set `persistence.data.existingClaim`.
 
 ## Shape
 

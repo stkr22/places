@@ -53,3 +53,16 @@ uv run alembic check              # models and migrations agree
 
 SQLite can't alter columns in place, so `alembic/env.py` turns on batch mode. Alembic loads the app settings, so
 `SESSION_SECRET_KEY` must be set.
+
+## Helm chart
+
+Needs `helm`, which the dev container doesn't have. CI runs the same and checks the result against the Kubernetes schemas:
+
+```bash
+helm dependency build charts/places
+helm lint --strict charts/places --values charts/places/ci/full-values.yaml
+helm template places charts/places --values charts/places/ci/full-values.yaml
+```
+
+release-please sets the version of the chart. A new setting of the app needs no change here, unless every installation
+has to set it.
