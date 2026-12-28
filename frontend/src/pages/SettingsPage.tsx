@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Copy, Download, KeyRound, LogOut, MonitorSmartphone, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, KeyRound, LogOut, MonitorSmartphone, Pencil, Plus, Trash2, Upload, Waypoints } from 'lucide-react';
 
 import { logoutUrl } from '../api/client';
 import { useMe } from '../api/hooks/useProfile';
 import { createToken, deleteCategory, revokeSession, saveCategory } from '../api/mutations';
-import { authSessionsQuery, categoriesQuery } from '../api/queries';
+import { authSessionsQuery, categoriesQuery, unclearMatchesQuery } from '../api/queries';
 import type { AuthSessionRead, CategoryRead } from '../api/types';
 import { useToast } from '../components/Toast';
 import { DeleteButton, Dialog } from '../components/ui/Dialog';
@@ -159,14 +159,15 @@ function CategoryDialog({ category, onClose }: { category?: CategoryRead; onClos
 
 function Access() {
   const { data: sessions = [] } = useQuery(authSessionsQuery);
+  const { data: unclear = [] } = useQuery(unclearMatchesQuery);
   const { notify } = useToast();
   const [name, setName] = useState('');
   const [token, setToken] = useState<string>();
   const create = useMutation({
-    mutationFn: () => createToken(name.trim()),
-    onSuccess: (value) => {
+    mutationFn: (kind: 'api' | 'worker') => createToken(kind === 'worker' ? 'Worker' : name.trim(), kind),
+    onSuccess: (value, kind) => {
       setToken(value);
-      setName('');
+      if (kind === 'api') setName('');
     },
   });
   const copy = async (text: string) => {
@@ -178,6 +179,7 @@ function Access() {
     }
   };
   const tokens = sessions.filter(({ kind }) => kind === 'api');
+  const workers = sessions.filter(({ kind }) => kind === 'worker');
   const browsers = sessions.filter(({ kind }) => kind === 'browser');
   return (
     <>
@@ -198,7 +200,7 @@ function Access() {
           className="flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (name.trim()) create.mutate();
+            if (name.trim()) create.mutate('api');
           }}
         >
           <input aria-label="Name of the new token" placeholder="Claude on my laptop" maxLength={100} value={name} className="field" onChange={(event) => setName(event.target.value)} />
@@ -225,6 +227,27 @@ function Access() {
         )}
       </section>
       <section>
+        <h2 className="section-title">Hours from OpenStreetMap</h2>
+        <p className="mb-3 mt-1 text-muted">A separate worker fills in opening hours, cuisine, website and phone. What you enter yourself always counts first.</p>
+        {workers.length > 0 && (
+          <ul className="card mb-3 divide-y divide-line">
+            {workers.map((session) => (
+              <Session key={session.id} session={session} />
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Link to="/matches" className="btn-secondary">
+            <Waypoints className="h-5 w-5" />
+            {unclear.length > 0 ? `Confirm ${plural(unclear.length, 'place')}` : 'Nothing to confirm'}
+          </Link>
+          <button type="button" className="btn-secondary" disabled={create.isPending} onClick={() => create.mutate('worker')}>
+            <KeyRound className="h-5 w-5" />
+            Create worker token
+          </button>
+        </div>
+      </section>
+      <section>
         <h2 className="section-title mb-3">Signed-in browsers</h2>
         <ul className="card divide-y divide-line">
           {browsers.map((session) => (
@@ -237,7 +260,7 @@ function Access() {
 }
 
 function Session({ session }: { session: AuthSessionRead }) {
-  const isToken = session.kind === 'api';
+  const isToken = session.kind !== 'browser';
   const Icon = isToken ? KeyRound : MonitorSmartphone;
   const used = session.last_used_at ? `Last used: ${day(session.last_used_at)}` : 'Never used';
   return (

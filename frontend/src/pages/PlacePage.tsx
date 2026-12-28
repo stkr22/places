@@ -1,23 +1,27 @@
 import { useState } from 'react';
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import {
-  ArrowLeft, CalendarPlus, ChevronDown, Clock, ExternalLink, Globe, Layers, Navigation, Pencil, Phone, Share2,
+  AlertTriangle, ArrowLeft, CalendarPlus, ChevronDown, Clock, ExternalLink, Globe, Layers, Navigation, Pencil, Phone, Share2,
   ThumbsDown, ThumbsUp, Ticket,
 } from 'lucide-react';
 
+import { requestRefresh } from '../api/mutations';
 import { placeQuery } from '../api/queries';
-import type { PlaceRead, VisitRead } from '../api/types';
+import type { HoursVersion, PlaceRead, VisitRead } from '../api/types';
 import { CollectionDialog } from '../components/CollectionDialog';
+import { MatchChoice } from '../components/MatchChoice';
 import { useGoBack } from '../components/PanelHeader';
 import { FailedUploads, Lightbox, PhotoButtons, PhotoStrip, useUpload } from '../components/Photos';
 import type { FailedUpload } from '../components/Photos';
 import { SharePlaceDialog } from '../components/ShareDialog';
+import { useToast } from '../components/Toast';
 import { CategoryPlate, RatingPlate } from '../components/ui/Plate';
 import { Stars } from '../components/ui/Stars';
-import { formatDay, plural } from '../lib/format';
+import { formatDay, plural, toIsoDay } from '../lib/format';
 import { formatRanges, hasHours, WEEKDAY_LABELS, weekdayIn, WEEKDAYS } from '../lib/hours';
 import { imageUrl } from '../lib/images';
+import { sourceName } from '../lib/sources';
 
 export function PlacePage() {
   const { id = '' } = useParams();
@@ -29,6 +33,7 @@ export function PlacePage() {
   const upload = useUpload(place.id);
   const [failed, setFailed] = useState<FailedUpload[]>([]);
   const sendPhotos = (files: File[], keep: FailedUpload[]) => upload.mutate(files, { onSuccess: (missing) => setFailed([...keep, ...missing]) });
+  const tags = [...place.tags, ...place.provider_tags];
   const cover = place.photos.find((photo) => photo.is_cover);
 
   return (
@@ -61,9 +66,15 @@ export function PlacePage() {
           </p>
           {place.address && <p className="mt-2 text-muted">{place.address}</p>}
           <RatingSummary place={place} />
-          {place.tags.length > 0 && (
+          {place.closed_permanently && (
+            <p role="status" className="mt-3 flex items-center gap-2 font-semibold text-danger">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+              OpenStreetMap lists it as closed for good
+            </p>
+          )}
+          {tags.length > 0 && (
             <ul aria-label="Tags" className="mt-3 flex flex-wrap gap-1.5">
-              {place.tags.map((tag) => (
+              {tags.map((tag) => (
                 <li key={tag}>
                   <Link to={{ pathname: '/', search: new URLSearchParams({ tag }).toString() }} className="inline-flex min-h-8 items-center rounded-full bg-accent-soft px-3 text-[0.95rem]">
                     {tag}
@@ -77,6 +88,16 @@ export function PlacePage() {
         {place.notes && <p className="whitespace-pre-wrap break-words border-l-4 border-plate pl-4 text-lg leading-snug">{place.notes}</p>}
 
         <Practical place={place} />
+
+        {place.matches
+          .filter(({ status }) => status === 'unclear')
+          .map(({ provider, candidates }) => (
+            <section key={provider}>
+              <h2 className="section-title">Which one is it on {sourceName(provider)}?</h2>
+              <p className="mb-3 mt-1 text-muted">Its opening hours then appear here.</p>
+              <MatchChoice placeId={place.id} provider={provider} candidates={candidates} />
+            </section>
+          ))}
 
         <section>
           <h2 className="section-title mb-2">Open in</h2>
@@ -163,8 +184,8 @@ function MapLink({ href, label }: { href: string; label: string }) {
 }
 
 function Practical({ place }: { place: PlaceRead }) {
-  const { website, phone, reservation_url: reservationUrl, reservation_hint: reservationHint } = place;
-  const hours = hasHours(place.opening_hours);
+  const { website_in_use: website, phone_in_use: phone, reservation_url: reservationUrl, reservation_hint: reservationHint } = place;
+  const hours = place.hours_in_use;
   if (!website && !phone && !reservationUrl && !reservationHint && !hours && !place.opening_hours_note) return null;
   const row = 'flex min-h-11 items-center gap-3';
   return (
@@ -203,13 +224,18 @@ function Practical({ place }: { place: PlaceRead }) {
 
 function Hours({ place }: { place: PlaceRead }) {
   const today = weekdayIn(place.timezone);
-  const hours = place.opening_hours;
-  if (!hasHours(hours)) {
+  const used = place.hours_in_use;
+  const week = used?.week ?? null;
+  if (!hasHours(week)) {
     return (
-      <p className="flex min-h-11 items-center gap-3">
+      <div className="flex min-h-11 items-center gap-3">
         <Clock className="h-5 w-5 shrink-0 text-muted" />
-        {place.opening_hours_note}
-      </p>
+        <div className="min-w-0">
+          {used?.text && <p className="break-words">{used.text}</p>}
+          {place.opening_hours_note && <p>{place.opening_hours_note}</p>}
+          {used && <HoursOrigin place={place} />}
+        </div>
+      </div>
     );
   }
   return (
@@ -218,20 +244,79 @@ function Hours({ place }: { place: PlaceRead }) {
         <Clock className="h-5 w-5 shrink-0 text-muted" />
         <span>
           <span className={`font-semibold ${place.open_now ? 'text-good' : 'text-danger'}`}>{place.open_now ? 'Open now' : 'Closed now'}</span>
-          <span className="ml-2 text-muted">{formatRanges(hours[today]) || 'Closed today'}</span>
+          <span className="ml-2 text-muted">{formatRanges(week[today]) || 'Closed today'}</span>
+          {used?.disputed && <span className="block text-[0.95rem] font-medium text-warn">Sources disagree, better check</span>}
         </span>
         <ChevronDown className="ml-auto h-5 w-5 text-muted transition-transform group-open:rotate-180" />
       </summary>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 pb-2 pl-8">
-        {WEEKDAYS.map((day) => (
-          <div key={day} className={`contents ${day === today ? 'font-semibold' : ''}`}>
-            <dt>{WEEKDAY_LABELS[day]}</dt>
-            <dd className="tabular-nums">{formatRanges(hours[day]) || 'Closed'}</dd>
-          </div>
-        ))}
-      </dl>
-      {place.opening_hours_note && <p className="pb-2 pl-8 text-muted">{place.opening_hours_note}</p>}
+      <div className="pb-2 pl-8 pt-1">
+        <Week week={week} today={today} />
+        {place.opening_hours_note && <p className="mt-2 text-muted">{place.opening_hours_note}</p>}
+        <HoursOrigin place={place} />
+        {used?.disputed && used.others.map((version) => <OtherHours key={version.source} version={version} today={today} />)}
+      </div>
     </details>
+  );
+}
+
+function Week({ week, today }: { week: NonNullable<HoursVersion['week']>; today: string }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
+      {WEEKDAYS.map((day) => (
+        <div key={day} className={`contents ${day === today ? 'font-semibold' : ''}`}>
+          <dt>{WEEKDAY_LABELS[day]}</dt>
+          <dd className="tabular-nums">{formatRanges(week[day]) || 'Closed'}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function OtherHours({ version, today }: { version: HoursVersion; today: string }) {
+  return (
+    <section className="mt-3">
+      <h3 className="mb-1 font-semibold">
+        <Origin version={version} />
+      </h3>
+      {hasHours(version.week) ? <Week week={version.week} today={today} /> : <p>{version.text}</p>}
+    </section>
+  );
+}
+
+function Origin({ version }: { version: HoursVersion }) {
+  const name = sourceName(version.source);
+  return (
+    <>
+      According to{' '}
+      {version.source_url ? (
+        <a href={version.source_url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+          {name}
+        </a>
+      ) : (
+        name
+      )}
+      {version.as_of && `, ${formatDay(toIsoDay(new Date(version.as_of))).replace(/^[TY]/, (letter) => letter.toLowerCase())}`}
+    </>
+  );
+}
+
+/** Where the hours come from. Hours entered by hand need no explanation. */
+function HoursOrigin({ place }: { place: PlaceRead }) {
+  const { notify } = useToast();
+  const refresh = useMutation({
+    mutationFn: () => requestRefresh(place.id),
+    onSuccess: () => notify('Marked. New hours arrive within some minutes.'),
+  });
+  if (!place.hours_in_use || place.hours_in_use.source === 'manual') return null;
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-4 text-[0.95rem] text-muted">
+      <span>
+        <Origin version={place.hours_in_use} />
+      </span>
+      <button type="button" className="min-h-11 underline underline-offset-4" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+        Check again
+      </button>
+    </p>
   );
 }
 

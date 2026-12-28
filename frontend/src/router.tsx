@@ -5,7 +5,7 @@
 import { createBrowserRouter } from 'react-router';
 import type { LoaderFunctionArgs } from 'react-router';
 
-import { categoriesQuery, collectionQuery, collectionsQuery, placeQuery } from './api/queries';
+import { categoriesQuery, collectionQuery, collectionsQuery, placeQuery, unclearMatchesQuery } from './api/queries';
 import { queryClient } from './api/queryClient';
 import { Layout, PageLayout } from './components/Layout';
 import { NotFoundPage, RouteError } from './components/RouteError';
@@ -69,6 +69,11 @@ export const router = createBrowserRouter([
                 path: '/settings',
                 loader: () => queryClient.ensureQueryData(categoriesQuery),
                 lazy: () => import('./pages/SettingsPage').then((m) => ({ Component: m.SettingsPage })),
+              },
+              {
+                path: '/matches',
+                loader: () => queryClient.ensureQueryData(unclearMatchesQuery),
+                lazy: () => import('./pages/MatchesPage').then((m) => ({ Component: m.MatchesPage })),
               },
               { path: '/import', lazy: () => import('./pages/ImportPage').then((m) => ({ Component: m.ImportPage })) },
               { path: '*', Component: NotFoundPage },

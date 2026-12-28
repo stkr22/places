@@ -15,6 +15,7 @@ import type {
   SearchResponse,
   SimilarPlace,
   TagRead,
+  UnclearMatch,
 } from './types';
 
 export const meQuery = queryOptions({
@@ -68,6 +69,12 @@ export const collectionQuery = (id: string) =>
     queryFn: () => api<CollectionRead>(`/api/v1/collections/${id}`),
     meta: { routeError: true },
   });
+
+// Under 'places', so that every change to a place refreshes it too.
+export const unclearMatchesQuery = queryOptions({
+  queryKey: ['places', 'unclear'] as const,
+  queryFn: () => api<UnclearMatch[]>('/api/v1/matches/unclear'),
+});
 
 export const authSessionsQuery = queryOptions({
   queryKey: ['auth-sessions'] as const,

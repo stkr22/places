@@ -34,6 +34,11 @@ export async function deletePlace(id: string): Promise<void> {
   await refreshPlaces();
 }
 
+/** Null means that none of the proposed entries is this place. */
+export const decideMatch = (placeId: string, provider: string, externalId: string | null) =>
+  write<void>('PUT', `/api/v1/places/${placeId}/matches/${provider}`, { external_id: externalId });
+export const requestRefresh = (placeId: string) => write<void>('POST', `/api/v1/places/${placeId}/refresh`);
+
 export const logVisit = (placeId: string, input: VisitInput) =>
   write<VisitLogged>('POST', `/api/v1/places/${placeId}/visits`, input);
 export const updateVisit = (id: string, input: VisitInput) => write<VisitRead>('PATCH', `/api/v1/visits/${id}`, input);
@@ -75,8 +80,8 @@ export const setInCollection = (id: string, placeId: string, member: boolean) =>
 export const importPlaces = (items: ImportItem[], collection: string) =>
   write<ImportResult>('POST', '/api/v1/import', { items, collection });
 
-export async function createToken(name: string): Promise<string> {
-  const { token } = await api<{ token: string }>('/auth/api-token', { method: 'POST', ...jsonBody({ name }) });
+export async function createToken(name: string, kind: 'api' | 'worker' = 'api'): Promise<string> {
+  const { token } = await api<{ token: string }>('/auth/api-token', { method: 'POST', ...jsonBody({ name, kind }) });
   await queryClient.invalidateQueries({ queryKey: ['auth-sessions'] });
   return token;
 }

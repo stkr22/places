@@ -162,7 +162,7 @@ export interface paths {
         put?: never;
         /**
          * Mint Api Token
-         * @description Mint a 90-day bearer token for headless API access by the current user.
+         * @description Mint a bearer token: for 90 days of API access as the current user, or for a year as the provider worker.
          *
          *     Shown only once. Revoke it through DELETE /auth/sessions/{id}.
          */
@@ -637,6 +637,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worker/{provider}/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Due
+         * @description Return places the worker should check now.
+         */
+        get: operations["due_api_v1_worker__provider__due_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/worker/{provider}/places/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Report
+         * @description Store what a provider says about a place. A person's decision made in the meantime wins.
+         */
+        put: operations["report_api_v1_worker__provider__places__place_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/unclear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unclear
+         * @description Return places whose entry at a provider needs a decision.
+         */
+        get: operations["unclear_api_v1_matches_unclear_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/matches/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decide
+         * @description Settle an unclear match.
+         */
+        put: operations["decide_api_v1_places__place_id__matches__provider__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description Ask the providers about a place again.
+         */
+        post: operations["refresh_api_v1_places__place_id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -648,6 +748,12 @@ export interface components {
         ApiTokenCreate: {
             /** Name */
             name: string;
+            /**
+             * Kind
+             * @default api
+             * @enum {string}
+             */
+            kind: "api" | "worker";
         };
         /**
          * ApiTokenRead
@@ -662,7 +768,7 @@ export interface components {
          * @description What a credential is for; also decides how it may be presented.
          * @enum {string}
          */
-        AuthKind: "browser" | "api";
+        AuthKind: "browser" | "api" | "worker";
         /**
          * AuthSessionRead
          * @description A signed-in browser or an API token.
@@ -918,10 +1024,83 @@ export interface components {
             /** Remark */
             remark: string;
         };
+        /**
+         * DuePlace
+         * @description A place the worker should check.
+         */
+        DuePlace: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * External Id
+             * @description The linked entry; empty means that it has to be found first.
+             */
+            external_id: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HoursInUse
+         * @description The opening hours that count for a place.
+         */
+        HoursInUse: {
+            /**
+             * Source
+             * @description "manual", "website", or the name of a provider such as "osm".
+             */
+            source: string;
+            /** @description Null if only the text is known. */
+            week: components["schemas"]["OpeningHours-Output"] | null;
+            /** Text */
+            text: string;
+            /** Source Url */
+            source_url: string;
+            /**
+             * As Of
+             * @description When the source last checked them, or else when they were fetched.
+             */
+            as_of: string | null;
+            /**
+             * Disputed
+             * @description Whether another source clearly disagrees; suggest checking them.
+             */
+            disputed: boolean;
+            /** Others */
+            others: components["schemas"]["HoursVersion"][];
+        };
+        /**
+         * HoursVersion
+         * @description Opening hours from one source.
+         */
+        HoursVersion: {
+            /**
+             * Source
+             * @description "manual", "website", or the name of a provider such as "osm".
+             */
+            source: string;
+            /** @description Null if only the text is known. */
+            week: components["schemas"]["OpeningHours-Output"] | null;
+            /** Text */
+            text: string;
+            /** Source Url */
+            source_url: string;
+            /**
+             * As Of
+             * @description When the source last checked them, or else when they were fetched.
+             */
+            as_of: string | null;
         };
         /**
          * ImportEntry
@@ -1057,6 +1236,52 @@ export interface components {
             /** Zoom */
             zoom: number;
         };
+        /**
+         * MatchCandidate
+         * @description An entry at a provider that may be the place.
+         */
+        MatchCandidate: {
+            /** External Id */
+            external_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Distance M */
+            distance_m: number;
+        };
+        /**
+         * MatchDecision
+         * @description A person's choice; null means that none of the entries is this place.
+         */
+        MatchDecision: {
+            /** External Id */
+            external_id: string | null;
+        };
+        /**
+         * MatchRead
+         * @description How a place is linked to a provider.
+         */
+        MatchRead: {
+            /** Provider */
+            provider: string;
+            status: components["schemas"]["MatchStatus"];
+            /** External Id */
+            external_id: string;
+            /** Candidates */
+            candidates: components["schemas"]["MatchCandidate"][];
+            /** Checked At */
+            checked_at: string | null;
+        };
+        /**
+         * MatchStatus
+         * @description How sure it is which entry at a provider is the place.
+         * @enum {string}
+         */
+        MatchStatus: "linked" | "unclear" | "not_found" | "rejected";
         /**
          * MeRead
          * @description The current user, with the settings the web app needs before its first page.
@@ -1380,6 +1605,25 @@ export interface components {
              * @description Null if the opening hours are unknown.
              */
             open_now: boolean | null;
+            /**
+             * Hours Source
+             * @description Where the opening hours in use come from.
+             */
+            hours_source: string | null;
+            /** Hours As Of */
+            hours_as_of: string | null;
+            /** Hours Disputed */
+            hours_disputed: boolean;
+            /**
+             * Provider Tags
+             * @description Tags from outside sources, such as the cuisine.
+             */
+            provider_tags: string[];
+            /**
+             * Closed Permanently
+             * @description Whether an outside source reports the place closed for good.
+             */
+            closed_permanently: boolean;
             links: components["schemas"]["MapLinks"];
             /** Notes */
             notes: string;
@@ -1409,6 +1653,20 @@ export interface components {
             photos: components["schemas"]["PhotoRead"][];
             /** Collections */
             collections: components["schemas"]["CollectionRef"][];
+            /** @description The opening hours that count, with their source and date. */
+            hours_in_use: components["schemas"]["HoursInUse"] | null;
+            /**
+             * Website In Use
+             * @description As entered, or else from an outside source.
+             */
+            website_in_use: string;
+            /**
+             * Phone In Use
+             * @description As entered, or else from an outside source.
+             */
+            phone_in_use: string;
+            /** Matches */
+            matches: components["schemas"]["MatchRead"][];
         };
         /**
          * PlaceResult
@@ -1469,6 +1727,25 @@ export interface components {
              * @description Null if the opening hours are unknown.
              */
             open_now: boolean | null;
+            /**
+             * Hours Source
+             * @description Where the opening hours in use come from.
+             */
+            hours_source: string | null;
+            /** Hours As Of */
+            hours_as_of: string | null;
+            /** Hours Disputed */
+            hours_disputed: boolean;
+            /**
+             * Provider Tags
+             * @description Tags from outside sources, such as the cuisine.
+             */
+            provider_tags: string[];
+            /**
+             * Closed Permanently
+             * @description Whether an outside source reports the place closed for good.
+             */
+            closed_permanently: boolean;
             links: components["schemas"]["MapLinks"];
             /**
              * Open At Requested Time
@@ -1542,6 +1819,25 @@ export interface components {
              * @description Null if the opening hours are unknown.
              */
             open_now: boolean | null;
+            /**
+             * Hours Source
+             * @description Where the opening hours in use come from.
+             */
+            hours_source: string | null;
+            /** Hours As Of */
+            hours_as_of: string | null;
+            /** Hours Disputed */
+            hours_disputed: boolean;
+            /**
+             * Provider Tags
+             * @description Tags from outside sources, such as the cuisine.
+             */
+            provider_tags: string[];
+            /**
+             * Closed Permanently
+             * @description Whether an outside source reports the place closed for good.
+             */
+            closed_permanently: boolean;
             links: components["schemas"]["MapLinks"];
         };
         /**
@@ -1621,6 +1917,82 @@ export interface components {
              * @default 00000000-0000-0000-0000-000000000000
              */
             category_id: string;
+        };
+        /**
+         * ProviderHours
+         * @description Opening hours as the source writes them, and as a plain week if one can express them.
+         */
+        ProviderHours: {
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            week?: components["schemas"]["OpeningHours-Input"] | null;
+        };
+        /**
+         * ProviderReport
+         * @description The worker's answer about one place.
+         */
+        ProviderReport: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "linked" | "unclear" | "not_found";
+            /**
+             * External Id
+             * @default
+             */
+            external_id: string;
+            /**
+             * Candidates
+             * @default []
+             */
+            candidates: components["schemas"]["MatchCandidate"][];
+            /**
+             * @default {
+             *       "website": "",
+             *       "phone": "",
+             *       "tags": [],
+             *       "closed_permanently": false
+             *     }
+             */
+            values: components["schemas"]["ProviderValues"];
+            /**
+             * Source Url
+             * @default
+             */
+            source_url: string;
+            /** Source Date */
+            source_date?: string | null;
+        };
+        /**
+         * ProviderValues
+         * @description What a provider knows about a place. What is left out is unknown there, and an earlier value is dropped.
+         */
+        ProviderValues: {
+            opening_hours?: components["schemas"]["ProviderHours"] | null;
+            /**
+             * Website
+             * @default
+             */
+            website: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /**
+             * Closed Permanently
+             * @default false
+             */
+            closed_permanently: boolean;
         };
         /**
          * RatingRead
@@ -1715,6 +2087,25 @@ export interface components {
              * @description Slightly over the limit, but within the error of the estimate.
              */
             borderline: boolean;
+        };
+        /**
+         * UnclearMatch
+         * @description A place waiting for a decision about its entry at a provider.
+         */
+        UnclearMatch: {
+            /**
+             * Place Id
+             * Format: uuid
+             */
+            place_id: string;
+            /** Name */
+            name: string;
+            /** Address */
+            address: string;
+            /** Provider */
+            provider: string;
+            /** Candidates */
+            candidates: components["schemas"]["MatchCandidate"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -3033,6 +3424,156 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    due_api_v1_worker__provider__due_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuePlace"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_api_v1_worker__provider__places__place_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unclear_api_v1_matches_unclear_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnclearMatch"][];
+                };
+            };
+        };
+    };
+    decide_api_v1_places__place_id__matches__provider__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_places__place_id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
