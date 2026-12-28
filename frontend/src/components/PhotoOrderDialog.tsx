@@ -40,7 +40,7 @@ export function PhotoOrderDialog({ placeId, photos, onClose }: { placeId: string
 
   return (
     <Dialog title="Arrange photos" onClose={onClose}>
-      <p className="mb-3 text-muted">The first photo is the cover, on the map, in lists and in collections.</p>
+      <p className="mb-3 text-muted">The first photo is the cover. Lists and collections show it too.</p>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={shown.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
           <ol aria-label="Photos in order" className="-mx-2 divide-y divide-line">
