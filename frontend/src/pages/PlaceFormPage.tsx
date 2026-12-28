@@ -14,6 +14,7 @@ import { PanelHeader, useGoBack } from '../components/PanelHeader';
 import { useToast } from '../components/Toast';
 import { DeleteButton } from '../components/ui/Dialog';
 import { Field } from '../components/ui/Field';
+import { MatchText } from '../components/ui/MatchText';
 import { PriceChoice } from '../components/ui/Price';
 import { TokenInput } from '../components/ui/TokenInput';
 import { formatDistance } from '../lib/format';
@@ -369,8 +370,7 @@ function WhereInput({ point, autoFocus, onPoint, onCandidate }: WhereProps) {
                   onCandidate(candidate);
                 }}
               >
-                <span className="block font-medium">{candidate.name}</span>
-                <span className="block text-[0.95rem] text-muted">{candidate.address}</span>
+                <MatchText name={candidate.name} kind={candidate.kind} detail={candidate.address} />
               </button>
             </li>
           ))}

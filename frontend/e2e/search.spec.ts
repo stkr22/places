@@ -117,12 +117,12 @@ test('a city limits the places to a radius around it', async ({ page, api, tag }
   await api.place({ name: `Mitte ${tag}`, lat: 53.55, lon: 10 });
   await api.place({ name: `Umland ${tag}`, lat: 53.55, lon: 10.4 });
   await page.route('**/api/v1/lookup?*', (route) =>
-    route.fulfill({ json: [{ name: 'Musterstadt', address: '', lat: 53.55, lon: 10, timezone: 'Europe/Berlin' }] }),
+    route.fulfill({ json: [{ name: 'Musterstadt', kind: 'City', address: 'Deutschland', lat: 53.55, lon: 10, timezone: 'Europe/Berlin' }] }),
   );
   await page.goto(`/?q=${tag}`);
   await page.getByRole('button', { name: 'Nearby' }).click();
   await page.getByLabel('An address or city').fill('Muster');
-  await page.getByRole('button', { name: 'Musterstadt' }).click();
+  await page.getByRole('button', { name: 'Musterstadt City Deutschland' }).click();
   await page.getByRole('button', { name: 'Show places' }).click();
   await expect(page.getByRole('button', { name: 'Musterstadt, 15 km' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
@@ -137,7 +137,7 @@ test('a city limits the places to a radius around it', async ({ page, api, tag }
 
 /** The backend tests cover the borders themselves; here, "Drin" lies within them and it matters what is asked for. */
 async function withRegion(page: Page, known: boolean) {
-  const area = { id: 'relation/1', name: 'Musterstadt', full_name: 'Musterstadt, Deutschland' };
+  const area = { id: 'relation/1', name: 'Musterstadt', full_name: 'Musterstadt, Deutschland', kind: 'City' };
   await page.route('**/api/v1/areas', (route) => route.fulfill({ json: known ? [{ ...area, aliases: ['musterstadt'], fetched_at: '2025-03-01T12:00:00Z' }] : [] }));
   await page.route('**/api/v1/lookup/areas?*', (route) => route.fulfill({ json: route.request().url().includes('Muster') ? [area] : [] }));
   await page.route(/api\/v1\/places\?.*area=/, async (route) => {
@@ -164,7 +164,7 @@ test('a region combines with a text and with nearby', async ({ page, api, tag })
   await expect(dialog.getByText('No region found.')).toBeVisible();
   await dialog.getByRole('searchbox').fill('Muster');
   await dialog.getByRole('searchbox').press('Enter');
-  await dialog.getByRole('list', { name: 'Found' }).getByRole('button').click();
+  await dialog.getByRole('list', { name: 'Found' }).getByRole('button', { name: 'Musterstadt City' }).click();
   await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'Search your places' })).toHaveValue(tag);
   await page.reload();

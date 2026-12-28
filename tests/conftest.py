@@ -184,7 +184,7 @@ class FakeBorders:
         if self.down:
             raise GeocoderUnavailableError("The lookup of borders doesn't answer right now")
         rings = [[(13.3, 52.5), (13.41, 52.5), (13.41, 52.6), (13.3, 52.6), (13.3, 52.5)]]
-        names = {"name": "Musterstadt", "full_name": "Musterstadt, Deutschland"}
+        names = {"name": "Musterstadt", "full_name": "Musterstadt, Deutschland", "kind": "City"}
         return [Area(id="relation/1", rings=rings, fetched_at=utcnow(), **names)] if known else []
 
 

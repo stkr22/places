@@ -242,7 +242,7 @@ function EntryRow({ row, categories, onChange }: { row: Row; categories: Categor
           <select aria-label={`Address of ${entry.name}`} value={row.choice} className="field mt-2" onChange={(event) => onChange({ choice: Number(event.target.value) })}>
             {candidates.map((candidate, index) => (
               <option key={index} value={index}>
-                {candidate.name}, {candidate.address}
+                {[candidate.kind ? `${candidate.name} (${candidate.kind})` : candidate.name, candidate.address].filter(Boolean).join(', ')}
               </option>
             ))}
           </select>

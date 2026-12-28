@@ -57,3 +57,54 @@ async def test_failures_are_not_cached(response: httpx.Response) -> None:
     with pytest.raises(GeocoderUnavailableError):
         await geocoder.lookup("Weg")
     assert len(await geocoder.lookup("Weg")) == 1
+
+
+def area(name: str, level: int, *, default: bool = False) -> dict[str, object]:
+    return {"name": name, "adminLevel": level, "default": default}
+
+
+async def found(*matches: dict[str, object]) -> list[tuple[str, str, str]]:
+    body = [{"lat": 1, "lon": 1, **match} for match in matches]
+    geocoder = Geocoder(httpx.MockTransport(lambda _: httpx.Response(200, json=body)))
+    return [(c.name, c.kind, c.address) for c in await geocoder.lookup("Neustadt")]
+
+
+@pytest.mark.parametrize(
+    ("match", "kind"),
+    [
+        ({"type": "ADDRESS", "houseNumber": "1", "street": "Weg"}, "Address"),
+        ({"type": "ADDRESS"}, "Street"),
+        ({"type": "STOP", "modes": ["BUS", "REGIONAL_RAIL"]}, "Station"),
+        ({"type": "STOP", "modes": ["SUBWAY"]}, "Station"),
+        ({"type": "STOP", "modes": ["FERRY"]}, "Ferry stop"),
+        ({"type": "STOP", "modes": ["BUS", "TRAM"]}, "Stop"),
+        ({"type": "STOP"}, "Stop"),
+        ({"type": "PLACE", "category": "place_capital_8"}, "City"),
+        ({"type": "PLACE", "category": "neighbourhood"}, "District"),
+        ({"type": "PLACE", "category": "fast_food_16"}, "Fast food"),
+        ({"type": "PLACE", "category": "parking_entrance_multi_storey_14"}, "Parking"),
+        ({"type": "PLACE", "category": "None"}, ""),
+        ({"type": "PLACE"}, ""),
+    ],
+)
+async def test_a_match_says_what_it_is(match: dict[str, object], kind: str) -> None:
+    assert [seen for _, seen, _ in await found({"name": "Weg", **match})] == [kind]
+
+
+async def test_cities_of_the_same_name_say_where_they_are() -> None:
+    city = {"type": "PLACE", "name": "Neustadt", "category": "town", "zip": "12345"}
+    here = [area("Land", 2), area("Staat", 4), area("Kreis", 6), area("Amt", 7), area("Neustadt", 8, default=True)]
+    there = [area("Land", 2), area("Neustadt", 4, default=True), area("Mitte", 9)]
+    district = [area("Land", 2), area("Staat", 4), area("Musterstadt", 6, default=True), area("Mitte", 9)]
+    state = [area("Land", 2), area("Nova Urbe", 4), area("Dorf", 8, default=True)]
+    assert await found(
+        {**city, "areas": here},
+        {**city, "areas": there, "category": "place_6"},
+        {**city, "areas": district, "category": "suburb"},
+        {**city, "areas": state, "category": "state"},
+    ) == [
+        ("Neustadt", "Town", "Amt, Staat, Land"),
+        ("Neustadt", "City", "Land"),
+        ("Neustadt", "District", "Musterstadt, Staat, Land"),
+        ("Neustadt", "State", "Land"),
+    ]
