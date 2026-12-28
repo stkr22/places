@@ -106,7 +106,7 @@ def _category_ids(catalog: Catalog, params: SearchParams) -> set[uuid.UUID]:
 
 def _unknown_tags(catalog: Catalog, params: SearchParams) -> list[str]:
     """Explain an empty answer: agents guess tags in the wrong language or spelling."""
-    known = {fold(tag): tag for entry in catalog.places.values() for tag in entry.place.tags}
+    known = {fold(tag): tag for entry in catalog.places.values() for tag in entry.all_tags}
     unknown = [tag for tag in params.tags if fold(tag) not in known]
     if not unknown:
         return []
@@ -121,7 +121,7 @@ def _filter(
     checks: list[tuple[bool, Callable[[PlaceEntry], bool]]] = [
         (collection_order is not None, lambda e: e.place.id in (collection_order or {})),
         (bool(categories), lambda e: e.place.category_id in categories),
-        (bool(tags), lambda e: tags <= {fold(tag) for tag in e.place.tags}),
+        (bool(tags), lambda e: tags <= {fold(tag) for tag in e.all_tags}),
         (params.min_rating is not None, lambda e: (e.rating_average or 0) >= (params.min_rating or 0)),
         (params.liked is not None, lambda e: e.liked == params.liked),
         (params.visited is not None, lambda e: bool(e.visits) == params.visited),

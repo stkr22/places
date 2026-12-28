@@ -44,6 +44,16 @@ async def get_auth_session(request: Request, session: SessionDep) -> AuthSession
     return auth_session
 
 
+async def get_worker(request: Request, session: SessionDep) -> AuthSession:
+    """Allow only the provider worker. Its token is of a kind that no other route accepts."""
+    token = bearer_token(request)
+    worker = await authenticate(session, token, AuthKind.WORKER) if token else None
+    if worker is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not a valid worker token")
+    return worker
+
+
+CurrentWorker = Annotated[AuthSession, Depends(get_worker)]
 CurrentAuth = Annotated[AuthSession, Depends(get_auth_session)]
 
 

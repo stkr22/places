@@ -74,6 +74,25 @@ copy, without the photo files.
 If a dependency fails, the app keeps working with rough times or without lookup, so this deserves a warning rather than
 an alarm.
 
+## The worker
+
+A second Deployment of the same image with the command `python -m places.worker`, one replica and no volume. It fills in
+opening hours, cuisine, website and phone from OpenStreetMap, and only talks to the app's API. The app works normally
+without it. It must not get the app's secrets or its volume.
+
+| Variable | Value |
+| --- | --- |
+| `PLACES_URL` | `http://<service>.<namespace>.svc:<port>` of the app |
+| `PLACES_WORKER_TOKEN` | **secret**, created in the app under Settings. It is valid for a year and reaches nothing but the worker's own routes |
+| `OVERPASS_URL` | optional: the Overpass server. Public ones are often overloaded, so try another one if errors persist |
+| `PROVIDER_CONTACT` | optional: a URL or an email address for the operators of that server. None is sent until this is set |
+
+Egress: DNS, the app, and the public internet on ports 80 and 443 without private address ranges.
+
+Metrics on port 9100 (`METRICS_PORT`): `places_provider_requests_total` by provider and outcome, and
+`places_provider_checked_total` by provider and result. After an error the worker waits between a minute and an hour, and
+the app keeps the values it has.
+
 ## Check after the first deployment
 
 - [ ] Signing in works, and is refused for a Zitadel user without access.
@@ -81,4 +100,5 @@ an alarm.
 - [ ] `/mcp` answers 401 without a token, and works with one created under Settings.
 - [ ] "Nearby" by public transport shows times without the `~` that marks rough ones.
 - [ ] On a phone, "Show my position" works and the map moves smoothly.
+- [ ] Some minutes after the worker starts, places show opening hours from OpenStreetMap.
 - [ ] A backup restored into an empty volume shows all places, visits and photos.

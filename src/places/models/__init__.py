@@ -5,6 +5,7 @@ from places.models.category import Category
 from places.models.collection import Collection, CollectionEntry
 from places.models.photo import Photo
 from places.models.place import Place
+from places.models.provider import MatchStatus, ProviderMatch, ProviderValue
 from places.models.user import User
 from places.models.visit import Dish, Rating, Visit
 
@@ -15,8 +16,11 @@ __all__ = [
     "Collection",
     "CollectionEntry",
     "Dish",
+    "MatchStatus",
     "Photo",
     "Place",
+    "ProviderMatch",
+    "ProviderValue",
     "Rating",
     "User",
     "Visit",

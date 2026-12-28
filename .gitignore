@@ -172,3 +172,7 @@ frontend/playwright-report/
 # Uploaded photos (PHOTO_DIR)
 /photos/
 /photos-e2e/
+
+# Personal data from Apple Maps and everything derived from it. This repository is public.
+MapsSync_*
+/apple-maps-export*/

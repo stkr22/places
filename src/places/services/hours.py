@@ -1,9 +1,15 @@
 """Opening hours."""
 
+from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+# Sources often differ by half an hour. Flagging that would flag nearly every place.
+TOLERANCE_MINUTES = 60
+_DAY_MINUTES = 24 * 60
+
+type Week = Mapping[str, list[dict[str, str]]]
 
 
 def is_open(hours: dict[str, list[dict[str, str]]] | None, moment: datetime, timezone: str) -> bool | None:
@@ -27,6 +33,33 @@ def is_open(hours: dict[str, list[dict[str, str]]] | None, moment: datetime, tim
             if start <= local < end:
                 return True
     return False
+
+
+def clearly_differ(first: Week, second: Week) -> bool:
+    """Tell whether two weeks disagree about a whole day, or for more than an hour at a stretch."""
+    if any(bool(first.get(day)) != bool(second.get(day)) for day in WEEKDAYS):
+        return True
+    one, other = _open_minutes(first), _open_minutes(second)
+    stretch = 0
+    # Twice around, for a stretch that runs across the end of the week.
+    for minute in range(2 * len(one)):
+        differs = one[minute % len(one)] != other[minute % len(one)]
+        stretch = stretch + 1 if differs else 0
+        if stretch > TOLERANCE_MINUTES:
+            return True
+    return False
+
+
+def _open_minutes(week: Week) -> list[bool]:
+    is_open_at = [False] * (7 * _DAY_MINUTES)
+    for index, day in enumerate(WEEKDAYS):
+        for entry in week.get(day, []):
+            start, end = (int(clock[:2]) * 60 + int(clock[3:]) for clock in (entry["open"], entry["close"]))
+            if end <= start:
+                end += _DAY_MINUTES
+            for minute in range(index * _DAY_MINUTES + start, index * _DAY_MINUTES + end):
+                is_open_at[minute % len(is_open_at)] = True
+    return is_open_at
 
 
 def _at(day: date, clock: str) -> datetime:

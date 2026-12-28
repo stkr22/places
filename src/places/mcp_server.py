@@ -31,11 +31,12 @@ from places.schemas.agent import (
     Vocabulary,
 )
 from places.schemas.collection import CollectionCreate, CollectionUpdate
+from places.schemas.common import OpeningHours, WebAddress
 from places.schemas.lookup import Candidate
 from places.schemas.place import PlaceCreate, PlaceRead, PlaceUpdate
 from places.schemas.search import SearchParams
 from places.schemas.visit import VisitCreate, VisitLogged, VisitMatch, VisitUpdate
-from places.services import categories, collections, places, visits
+from places.services import categories, collections, places, providers, visits
 from places.services.catalog import Catalog, load_catalog
 from places.services.errors import ConflictError, InvalidRequestError, NotFoundError
 from places.services.geocode import GeocoderUnavailableError, get_geocoder
@@ -48,6 +49,7 @@ The user's favourite places (restaurants, museums, hikes and more) with every vi
 Tags may be in any language: look at list_categories_and_tags before filtering by or adding a tag.
 Never invent coordinates. Take them from lookup_address, from a map link or from the user.
 Name the travel time's credit (attribution) when you give travel times, and say when a time is rough or borderline.
+Opening hours come with a source and a date. Mention them when they are old or disputed.
 """
 
 
@@ -154,6 +156,30 @@ def build_mcp() -> MCPServer:  # noqa: PLR0915 - a list of tools
                 await places.update_place(session, place_id, PlaceUpdate.model_validate(values))
             catalog = await load_catalog(session, user_id)
         return SavedPlace(saved=True, place=catalog.place_read(catalog.place(place_id)))
+
+    @mcp.tool()
+    @_translate_errors
+    async def save_website_hours(
+        ctx: Context,
+        place_id: uuid.UUID,
+        page: Annotated[WebAddress, Field(min_length=1, description="The page of the place that states the hours.")],
+        opening_hours: Annotated[OpeningHours, Field(description="All seven days; an empty list means closed.")],
+    ) -> PlaceRead:
+        """Save opening hours that you read on the place's own website. They keep the page as their source and are
+        used unless the user entered hours by hand. Hours that the user tells you belong into save_place instead.
+        """  # noqa: D205
+        async with _session(ctx) as (session, user_id):
+            await providers.store_website_hours(session, place_id, page, opening_hours)
+            catalog = await load_catalog(session, user_id)
+        return catalog.place_read(catalog.place(place_id))
+
+    @mcp.tool()
+    @_translate_errors
+    async def refresh_place(ctx: Context, place_id: uuid.UUID) -> str:
+        """Ask the outside sources about a place again, for example because its hours look old. Takes some minutes."""
+        async with _session(ctx) as (session, _):
+            await providers.request_refresh(session, place_id)
+        return "Marked. The new values arrive within some minutes, if the sources answer."
 
     @mcp.tool()
     @_translate_errors

@@ -19,6 +19,7 @@ class FoundPlace(BaseModel):
     lon: float
     category: str
     tags: list[str]
+    provider_tags: list[str]
     rating_average: float | None
     rating_last: float | None
     rating_mine: int | None
@@ -27,6 +28,10 @@ class FoundPlace(BaseModel):
     last_visit: date | None
     liked_dishes: list[str]
     open_now: bool | None
+    hours_source: str | None = Field(description="Who says when it is open; null if unknown.")
+    hours_as_of: date | None = Field(description="How old the hours are; mention it if months have passed.")
+    hours_disputed: bool = Field(description="Sources disagree about the hours: suggest checking them.")
+    closed_permanently: bool = Field(description="A source reports it closed for good: say so.")
     open_at_requested_time: bool | None
     google_maps: str
     apple_maps: str

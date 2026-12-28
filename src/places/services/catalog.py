@@ -9,6 +9,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import cached_property
 from statistics import fmean
 from typing import Any
 
@@ -17,15 +18,33 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from places.config import get_settings
 from places.db import begin_read
-from places.models import Category, Collection, CollectionEntry, Dish, Photo, Place, Rating, User, Visit
+from places.models import (
+    Category,
+    Collection,
+    CollectionEntry,
+    Dish,
+    MatchStatus,
+    Photo,
+    Place,
+    ProviderMatch,
+    ProviderValue,
+    Rating,
+    User,
+    Visit,
+)
 from places.models.base import utcnow
 from places.schemas.category import CategoryRef
 from places.schemas.place import CollectionRef, PhotoRead, PlaceRead, PlaceSummary
+from places.schemas.provider import HoursInUse, HoursVersion, MatchCandidate, MatchRead, UnclearMatch
 from places.schemas.visit import DishRead, RatingRead, VisitRead
 from places.services.errors import NotFoundError
-from places.services.hours import is_open
+from places.services.hours import clearly_differ, is_open
 from places.services.links import map_links
-from places.services.text import fold
+from places.services.text import clean_tags, fold
+
+MANUAL = "manual"
+# Whom to believe first, after a person. Hours read on the place's own website beat OSM, which lags behind changes.
+_PROVIDER_ORDER = ("website", "osm")
 
 
 @dataclass
@@ -58,6 +77,63 @@ class PlaceEntry:
     visits: list[VisitEntry] = field(default_factory=list)
     photos: list[Photo] = field(default_factory=list)
     collections: list[Collection] = field(default_factory=list)
+    matches: list[ProviderMatch] = field(default_factory=list)
+    # Most trusted provider first.
+    values: list[ProviderValue] = field(default_factory=list)
+
+    def provided(self, name: str) -> list[ProviderValue]:
+        """Return what the providers say about a field, most trusted first."""
+        return [value for value in self.values if value.field == name]
+
+    def provided_text(self, name: str) -> str:
+        """Return the most trusted provider's text for a field."""
+        return next((value.value for value in self.provided(name)), "")
+
+    @property
+    def provider_tags(self) -> list[str]:
+        """Tags from the providers that nobody entered by hand."""
+        own = {fold(tag) for tag in self.place.tags}
+        tags = clean_tags([tag for value in self.provided("tags") for tag in value.value])
+        return [tag for tag in tags if fold(tag) not in own]
+
+    @property
+    def all_tags(self) -> list[str]:
+        """Tags entered by hand, then those from the providers."""
+        return [*self.place.tags, *self.provider_tags]
+
+    @cached_property
+    def week(self) -> dict[str, list[dict[str, str]]] | None:
+        """The opening hours that count; None if unknown."""
+        if self.place.opening_hours is not None:
+            return self.place.opening_hours
+        return next((value.value["week"] for value in self.provided("opening_hours") if value.value["week"]), None)
+
+    @cached_property
+    def hours_in_use(self) -> HoursInUse | None:
+        """Return the opening hours that count, with their source and what the other sources say."""
+        versions = [
+            HoursVersion(
+                source=value.provider,
+                week=value.value["week"],
+                text=value.value["text"],
+                source_url=value.source_url,
+                as_of=value.source_date or value.fetched_at,
+            )
+            # Hours that a week can express come first; the text of the others is still worth showing.
+            for value in sorted(self.provided("opening_hours"), key=lambda value: not value.value["week"])
+        ]
+        if self.place.opening_hours is not None:
+            own = HoursVersion.model_validate(
+                {"source": MANUAL, "week": self.place.opening_hours, "text": "", "source_url": "", "as_of": None}
+            )
+            versions.insert(0, own)
+        if not versions:
+            return None
+        used, *others = versions
+        weeks = [version.week.model_dump() for version in versions if version.week]
+        # A person who typed the hours has settled the question.
+        disputed = used.source != MANUAL and any(clearly_differ(weeks[0], week) for week in weeks[1:])
+        return HoursInUse(**used.model_dump(), disputed=disputed, others=others)
 
     @property
     def rating_average(self) -> float | None:
@@ -99,12 +175,12 @@ class PlaceEntry:
     def text(self) -> str:
         """Return everything a text search looks at, folded."""
         place = self.place
-        own = fold(" ".join((place.name, place.address, self.category.name, *place.tags, place.notes)))
+        own = fold(" ".join((place.name, place.address, self.category.name, *self.all_tags, place.notes)))
         return " ".join((own, *(entry.text() for entry in self.visits)))
 
     def open_at(self, moment: datetime) -> bool | None:
         """Tell whether the place is open; None if its hours are unknown."""
-        return is_open(self.place.opening_hours, moment, self.place.timezone)
+        return is_open(self.week, moment, self.place.timezone)
 
 
 @dataclass
@@ -125,6 +201,22 @@ class Catalog:
         if entry is None:
             raise NotFoundError("Place not found")
         return entry
+
+    def unclear_matches(self) -> list[UnclearMatch]:
+        """Return the matches that wait for a decision, by name of the place."""
+        found = [
+            UnclearMatch(
+                place_id=entry.place.id,
+                name=entry.place.name,
+                address=entry.place.address,
+                provider=match.provider,
+                candidates=[MatchCandidate.model_validate(candidate) for candidate in match.candidates],
+            )
+            for entry in self.places.values()
+            for match in entry.matches
+            if match.status == MatchStatus.UNCLEAR
+        ]
+        return sorted(found, key=lambda match: fold(match.name))
 
     def visit_read(self, entry: VisitEntry) -> VisitRead:
         """Convert a visit for output."""
@@ -176,11 +268,16 @@ class Catalog:
             visits=[self.visit_read(visit) for visit in entry.visits],
             photos=[PhotoRead.model_validate(photo, from_attributes=True) for photo in entry.photos],
             collections=[CollectionRef(id=c.id, name=c.name) for c in entry.collections],
+            hours_in_use=entry.hours_in_use,
+            website_in_use=place.website or entry.provided_text("website"),
+            phone_in_use=place.phone or entry.provided_text("phone"),
+            matches=[MatchRead.model_validate(match, from_attributes=True) for match in entry.matches],
         )
 
     @staticmethod
     def _summary_fields(entry: PlaceEntry) -> dict[str, Any]:
         place = entry.place
+        hours = entry.hours_in_use
         cover = next((photo for photo in entry.photos if photo.is_cover), None)
         return {
             "id": place.id,
@@ -200,6 +297,11 @@ class Catalog:
             "liked_dishes": entry.liked_dishes,
             "cover_photo_id": cover.id if cover else None,
             "open_now": entry.open_at(utcnow()),
+            "hours_source": hours.source if hours else None,
+            "hours_as_of": hours.as_of.date() if hours and hours.as_of else None,
+            "hours_disputed": bool(hours and hours.disputed),
+            "provider_tags": entry.provider_tags,
+            "closed_permanently": bool(entry.provided("closed_permanently")),
             "links": map_links(place),
         }
 
@@ -241,6 +343,14 @@ async def _load(session: AsyncSession, user_id: uuid.UUID) -> Catalog:
     )
     for entry in newest_first:
         places[entry.visit.place_id].visits.append(entry)
+
+    for match in await _all(session, ProviderMatch):
+        places[match.place_id].matches.append(match)
+    rank = {provider: position for position, provider in enumerate(_PROVIDER_ORDER)}
+    for value in sorted(
+        await _all(session, ProviderValue), key=lambda v: (rank.get(v.provider, len(rank)), v.provider)
+    ):
+        places[value.place_id].values.append(value)
 
     collections = sorted(await _all(session, Collection), key=lambda collection: fold(collection.name))
     by_collection = {collection.id: collection for collection in collections}

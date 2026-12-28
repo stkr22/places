@@ -20,6 +20,7 @@ from places.schemas.common import (
     Tags,
     WebAddress,
 )
+from places.schemas.provider import HoursInUse, MatchRead
 from places.schemas.visit import VisitRead
 
 
@@ -87,6 +88,11 @@ class PlaceSummary(BaseModel):
     liked_dishes: list[str]
     cover_photo_id: uuid.UUID | None
     open_now: bool | None = Field(description="Null if the opening hours are unknown.")
+    hours_source: str | None = Field(description="Where the opening hours in use come from.")
+    hours_as_of: date | None
+    hours_disputed: bool
+    provider_tags: list[str] = Field(description="Tags from outside sources, such as the cuisine.")
+    closed_permanently: bool = Field(description="Whether an outside source reports the place closed for good.")
     links: MapLinks
 
 
@@ -113,6 +119,7 @@ class PlaceRead(PlaceSummary):
     """Everything about a place."""
 
     notes: str
+    # What a person entered; empty fields are filled from outside sources below.
     website: str
     phone: str
     opening_hours: OpeningHours | None
@@ -125,6 +132,10 @@ class PlaceRead(PlaceSummary):
     visits: list[VisitRead]
     photos: list[PhotoRead]
     collections: list[CollectionRef]
+    hours_in_use: HoursInUse | None = Field(description="The opening hours that count, with their source and date.")
+    website_in_use: str = Field(description="As entered, or else from an outside source.")
+    phone_in_use: str = Field(description="As entered, or else from an outside source.")
+    matches: list[MatchRead]
 
 
 class SimilarPlace(BaseModel):

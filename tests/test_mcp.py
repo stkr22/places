@@ -12,7 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from places import db
 from places.auth.session import SESSION_COOKIE_NAME
-from places.auth.store import issue_api_token, issue_browser_session, list_sessions, revoke
+from places.auth.store import issue_api_token, issue_browser_session, issue_worker_token, list_sessions, revoke
 from places.main import app, mcp_endpoint
 from places.models import User
 from tests.conftest import AddPlace
@@ -101,6 +101,8 @@ async def test_tools(agent: Agent) -> None:
         "list_categories_and_tags",
         "list_collections",
         "save_collection",
+        "save_website_hours",
+        "refresh_place",
     }
 
 
@@ -198,3 +200,23 @@ async def test_open_at_answers_for_that_time(agent: Agent, add_place: AddPlace) 
     assert asked["open_at_requested_time"] is True
     (plain,) = (await agent.call("find_places", filters={}))["places"]
     assert plain["open_at_requested_time"] is None
+
+
+async def test_a_worker_token_is_no_agent(http: httpx.AsyncClient, session: AsyncSession, user: User):
+    headers = {"Authorization": f"Bearer {await issue_worker_token(session, user.id, 'worker')}"}
+    assert (await http.post("/mcp", json=request("tools/list"), headers=headers)).status_code == 401
+
+
+async def test_hours_read_on_a_website_keep_their_source(agent: Agent, add_place: AddPlace):
+    place = await add_place()
+    week = {"tue": [{"open": "00:00", "close": "24:00"}]}
+    saved = await agent.call(
+        "save_website_hours", place_id=place["id"], page="https://a.example/hours", opening_hours=week
+    )
+    assert saved["opening_hours"] is None
+    assert saved["hours_in_use"]["source_url"] == "https://a.example/hours"
+    found = (await agent.call("find_places", filters={}))["places"][0]
+    assert (found["hours_source"], found["hours_disputed"]) == ("website", False)
+    assert found["hours_as_of"]
+    assert "Marked" in await agent.call("refresh_place", place_id=place["id"])
+    assert "not found" in await agent.fail("refresh_place", place_id="00000000-0000-0000-0000-000000000000")
