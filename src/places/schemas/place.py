@@ -91,7 +91,9 @@ class PlaceFields(Schema):
     opening_hours_note: ShortText = ""
     # Empty means the default of this server.
     timezone: Timezone = ""
-    price_level: PriceLevel | None = Field(default=None, description="From 1 (cheap) to 4 (very expensive).")
+    price_level: PriceLevel | None = Field(
+        default=None, description="Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that."
+    )
     reservation_url: WebAddress = ""
     reservation_hint: ShortText = ""
     google_place_id: Annotated[str, Field(max_length=300, pattern=r"^[\w-]*$")] = ""

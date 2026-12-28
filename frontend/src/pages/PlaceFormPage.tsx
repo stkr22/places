@@ -13,6 +13,7 @@ import { PanelHeader, useGoBack } from '../components/PanelHeader';
 import { useToast } from '../components/Toast';
 import { DeleteButton } from '../components/ui/Dialog';
 import { Field } from '../components/ui/Field';
+import { PriceChoice } from '../components/ui/Price';
 import { TokenInput } from '../components/ui/TokenInput';
 import { formatDistance } from '../lib/format';
 import { GEOLOCATION_HELP, startGeolocation, useGeolocation } from '../lib/geolocation';
@@ -20,7 +21,6 @@ import type { Point } from '../lib/geolocation';
 import { formatRanges, hasHours, parseRanges, WEEKDAY_LABELS, WEEKDAYS } from '../lib/hours';
 import type { Weekday } from '../lib/hours';
 import { iconFor } from '../lib/icons';
-import { PRICE_LEVELS, priceSign } from '../lib/money';
 import { useUnsaved } from '../lib/useUnsaved';
 
 export function PlaceFormPage() {
@@ -180,16 +180,7 @@ function PlaceForm({ place }: { place?: PlaceRead }) {
           )}
         </fieldset>
 
-        <fieldset>
-          <legend className="mb-1.5 font-medium">Price</legend>
-          <div className="flex flex-wrap gap-2">
-            {PRICE_LEVELS.map((level) => (
-              <button key={level} type="button" aria-label={`Price level ${level} of 4`} className="chip" aria-pressed={price === level} onClick={() => setPrice(price === level ? null : level)}>
-                {priceSign(level)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <PriceChoice chosen={price ? [price] : []} onToggle={(level) => setPrice(price === level ? null : level)} />
 
         <TokenInput label="Tags" value={placeTags} onChange={(next) => setPlaceTags(next.map((tag) => tag.toLowerCase()))} suggestions={tags.map(({ name }) => name)} placeholder="italian, summer" />
         <Field label="Notes">

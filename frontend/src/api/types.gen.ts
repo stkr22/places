@@ -1672,7 +1672,7 @@ export interface components {
             timezone: string;
             /**
              * Price Level
-             * @description From 1 (cheap) to 4 (very expensive).
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that.
              */
             price_level?: number | null;
             /**
@@ -2137,7 +2137,7 @@ export interface components {
             timezone: string;
             /**
              * Price Level
-             * @description From 1 (cheap) to 4 (very expensive).
+             * @description Per person: 1 is under 15 euros, 2 up to 30, 3 up to 60 and 4 above that.
              */
             price_level?: number | null;
             /**

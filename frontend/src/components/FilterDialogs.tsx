@@ -9,8 +9,8 @@ import { MAX_MINUTES, MODE_LABELS, MODES, RADII_KM } from '../lib/filters';
 import type { Filters, Reach } from '../lib/filters';
 import { GEOLOCATION_HELP, startGeolocation, useGeolocation } from '../lib/geolocation';
 import { iconFor } from '../lib/icons';
-import { PRICE_LEVELS, priceSign } from '../lib/money';
 import { Dialog } from './ui/Dialog';
+import { PriceChoice } from './ui/Price';
 
 interface Props {
   filters: Filters;
@@ -80,20 +80,7 @@ export function FilterDialog({ filters, onApply, onClose }: Props) {
             </button>
           ))}
         </Group>
-        <Group label="Price">
-          {PRICE_LEVELS.map((level) => (
-            <button
-              key={level}
-              type="button"
-              aria-label={`Price level ${level} of 4`}
-              className="chip"
-              aria-pressed={draft.prices.includes(level)}
-              onClick={() => setDraft({ ...draft, prices: toggle(draft.prices, level) })}
-            >
-              {priceSign(level)}
-            </button>
-          ))}
-        </Group>
+        <PriceChoice chosen={draft.prices} onToggle={(level) => setDraft({ ...draft, prices: toggle(draft.prices, level) })} />
         {tags.length > 0 && (
           <Group label="Tags">
             {shownTags.map(({ name }) => (

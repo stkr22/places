@@ -2,6 +2,11 @@
 
 export const PRICE_LEVELS = [1, 2, 3, 4] as const;
 
+/** Per person. Our own scale: Google names no amounts for its signs, only that they differ by region. */
+const PRICE_RANGES: Record<number, string> = { 1: 'under €15', 2: '€15–30', 3: '€30–60', 4: 'over €60' };
+export const PRICE_SCALE = `Per person: ${Object.values(PRICE_RANGES).join(', ')}.`;
+export const priceRange = (level: number) => `${PRICE_RANGES[level]} per person`;
+
 export const priceSign = (level: number) => '€'.repeat(level);
 
 /** Offered in the form; one that is already stored is added to them. */
