@@ -36,8 +36,9 @@ def _known_timezone(value: str) -> str:
 
 
 # "flag": a person doubts the entry. "hours": a source with a newer date has clearly different hours.
-# "match": it is unclear which entry of an outside source is the place.
-ReviewReason = Literal["flag", "hours", "match"]
+# "match": it is unclear which entry of an outside source is the place. "reopening": it should be open again by now.
+ReviewReason = Literal["flag", "hours", "match", "reopening"]
+Closure = Literal["for_good", "for_now"]
 Timezone = Annotated[str, AfterValidator(_known_timezone)]
 
 
@@ -88,6 +89,12 @@ class PlaceFields(Schema):
     flag: ShortText | None = Field(
         default=None,
         description="What may be wrong about this entry; an empty text gives no reason. Null once it is settled.",
+    )
+    closed: Closure | None = Field(
+        default=None, description='"for_good", "for_now" such as during a renovation, or null if it is not closed.'
+    )
+    reopens_on: date | None = Field(
+        default=None, description="With closed for_now: the first day it is open again. Null if unknown."
     )
     opening_hours_note: ShortText = ""
     # Empty means the default of this server.
@@ -142,9 +149,14 @@ class PlaceSummary(BaseModel):
     hours_disputed: bool
     provider_tags: list[str] = Field(description="Tags from outside sources, such as the cuisine.")
     closed_permanently: bool = Field(description="Whether an outside source reports the place closed for good.")
+    closed: Closure | None = Field(
+        description="Whether it is closed today, going by a person. Null as well once the day of reopening has come."
+    )
+    reopens_on: date | None = Field(description="The day it opens again after being closed for_now; null if unknown.")
     flag: str | None = Field(description="What a person doubts about the entry; null if nothing.")
     review: list[ReviewReason] = Field(
-        description='What needs a look: "flag", "hours" (a newer source disagrees) or "match" (several entries fit).'
+        description='What needs a look: "flag", "hours" (a newer source disagrees), "match" (several entries fit) or '
+        '"reopening" (the day it should open again has come: ask whether it did).'
     )
     links: MapLinks
 

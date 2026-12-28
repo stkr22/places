@@ -6,7 +6,7 @@ from datetime import date
 from pydantic import BaseModel, Field
 
 from places.schemas.common import PRICE_SCALE
-from places.schemas.place import PlaceFields, PlaceRead, ReviewReason, SimilarPlace
+from places.schemas.place import Closure, PlaceFields, PlaceRead, ReviewReason, SimilarPlace
 from places.schemas.search import OriginUsed, PlaceResult, TravelInfo
 
 
@@ -34,6 +34,8 @@ class FoundPlace(BaseModel):
     hours_as_of: date | None = Field(description="How old the hours are; mention it if months have passed.")
     hours_disputed: bool = Field(description="Sources disagree about the hours: suggest checking them.")
     closed_permanently: bool = Field(description="A source reports it closed for good: say so.")
+    closed: Closure | None = Field(description="The user says it is closed: for_good or for_now. Don't suggest it.")
+    reopens_on: date | None = Field(description="With closed for_now: the day it opens again, if known.")
     flag: str | None = Field(description="What a person doubts about the entry; null if nothing.")
     review: list[ReviewReason]
     open_at_requested_time: bool | None

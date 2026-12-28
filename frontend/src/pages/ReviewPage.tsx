@@ -7,12 +7,14 @@ import { ChevronRight } from 'lucide-react';
 
 import { reviewQuery, unclearMatchesQuery } from '../api/queries';
 import type { PlaceResult } from '../api/types';
+import { formatDay } from '../lib/format';
 import { MatchChoice } from '../components/MatchChoice';
 
 export function ReviewPage() {
   const { data } = useSuspenseQuery(reviewQuery);
   const { data: matches } = useSuspenseQuery(unclearMatchesQuery);
   const flagged = data.results.filter(({ review }) => review.includes('flag'));
+  const reopening = data.results.filter(({ review }) => review.includes('reopening'));
   const hours = data.results.filter(({ review }) => review.includes('hours'));
   return (
     <div className="flex flex-col gap-8">
@@ -23,6 +25,11 @@ export function ReviewPage() {
       {flagged.length > 0 && (
         <Group title="Flagged">
           <PlaceLinks places={flagged} detail={({ flag }) => flag || 'No reason given'} />
+        </Group>
+      )}
+      {reopening.length > 0 && (
+        <Group title="Open again?" text="They were closed for now, and the day to open again has come.">
+          <PlaceLinks places={reopening} detail={({ reopens_on: day }) => `Planned for ${formatDay(day)}`} />
         </Group>
       )}
       {hours.length > 0 && (

@@ -46,6 +46,10 @@ class SearchParams(BaseModel):
     needs_review: bool | None = Field(
         default=None, description="Whether something about the entry is open: a doubt, other hours elsewhere, a match."
     )
+    include_closed: bool = Field(
+        default=False,
+        description="Keep places that are closed for good. A text or needs_review also finds them.",
+    )
     last_visit_before: date | None = None
     last_visit_after: date | None = None
     open_now: bool = Field(default=False, description="Only places that are open now, or at open_at if given.")

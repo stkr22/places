@@ -42,5 +42,8 @@ class Place(SQLModel, table=True):
     apple_maps_url: str = Field(default="", sa_column_kwargs={"server_default": ""})
     # What a person doubts about this entry. Null is no doubt, and empty one without a reason.
     flag: str | None = None
+    # A person's word: "for_good" or "for_now"; null is open. Only the latter has a day of reopening, if it is known.
+    closed: str | None = None
+    reopens_on: date | None = None
     created_at: datetime = Field(default_factory=utcnow, sa_column=Column(utc_datetime_type(), nullable=False))
     updated_at: datetime = Field(default_factory=utcnow, sa_column=Column(utc_datetime_type(), nullable=False))

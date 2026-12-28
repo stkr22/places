@@ -11,7 +11,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from functools import cached_property
 from statistics import fmean
-from typing import Any
+from typing import Any, cast
+from zoneinfo import ZoneInfo
 
 from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -34,7 +35,7 @@ from places.models import (
 )
 from places.models.base import utcnow
 from places.schemas.category import CategoryRef
-from places.schemas.place import CollectionRef, PhotoRead, PlaceRead, PlaceSummary, ReviewReason
+from places.schemas.place import Closure, CollectionRef, PhotoRead, PlaceRead, PlaceSummary, ReviewReason
 from places.schemas.provider import Description, HoursInUse, HoursVersion, MatchCandidate, MatchRead, UnclearMatch
 from places.schemas.visit import DishRead, RatingRead, VisitRead
 from places.services.errors import NotFoundError
@@ -150,6 +151,13 @@ class PlaceEntry:
         )
         return HoursInUse(**used.model_dump(), disputed=disputed, others=others)
 
+    def closed_at(self, moment: datetime) -> Closure | None:
+        """Tell whether a person said that it is closed at this time, for good or for now."""
+        place = self.place
+        if place.reopens_on and moment.astimezone(ZoneInfo(place.timezone)).date() >= place.reopens_on:
+            return None
+        return cast("Closure | None", place.closed)
+
     @property
     def review(self) -> list[ReviewReason]:
         """What about this entry needs a person's look."""
@@ -157,6 +165,8 @@ class PlaceEntry:
             "flag": self.place.flag is not None,
             "hours": bool(self.hours_in_use and self.hours_in_use.disputed),
             "match": any(match.status == MatchStatus.UNCLEAR for match in self.matches),
+            # Renovations take longer than planned, so nobody should rely on the date.
+            "reopening": self.place.closed is not None and self.closed_at(utcnow()) is None,
         }
         return [reason for reason, applies in reasons.items() if applies]
 
@@ -206,6 +216,8 @@ class PlaceEntry:
 
     def open_at(self, moment: datetime) -> bool | None:
         """Tell whether the place is open; None if its hours are unknown."""
+        if self.closed_at(moment):
+            return False
         return is_open(self.week, moment, self.place.timezone)
 
 
@@ -363,6 +375,8 @@ class Catalog:
             "hours_disputed": bool(hours and hours.disputed),
             "provider_tags": entry.provider_tags,
             "closed_permanently": bool(entry.provided("closed_permanently")),
+            "closed": entry.closed_at(utcnow()),
+            "reopens_on": place.reopens_on,
             "flag": place.flag,
             "review": entry.review,
             "links": map_links(place),

@@ -3,13 +3,15 @@
 // app never go in.
 
 import type { PlaceSummary } from '../api/types';
+import { closureText } from './closure';
 
-type Shareable = Pick<PlaceSummary, 'name' | 'address' | 'links'>;
+type Shareable = Pick<PlaceSummary, 'name' | 'address' | 'links' | 'closed' | 'reopens_on'>;
 
 export function placeText(place: Shareable, note = ''): string {
   return [
     place.name,
     place.address,
+    closureText(place),
     note.trim() && `\n${note.trim()}\n`,
     `Google Maps: ${place.links.google}`,
     `Apple Maps: ${place.links.apple}`,

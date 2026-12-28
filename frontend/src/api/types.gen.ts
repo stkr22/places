@@ -1682,6 +1682,16 @@ export interface components {
              */
             flag?: string | null;
             /**
+             * Closed
+             * @description "for_good", "for_now" such as during a renovation, or null if it is not closed.
+             */
+            closed?: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description With closed for_now: the first day it is open again. Null if unknown.
+             */
+            reopens_on?: string | null;
+            /**
              * Opening Hours Note
              * @default
              */
@@ -1817,15 +1827,25 @@ export interface components {
              */
             closed_permanently: boolean;
             /**
+             * Closed
+             * @description Whether it is closed today, going by a person. Null as well once the day of reopening has come.
+             */
+            closed: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description The day it opens again after being closed for_now; null if unknown.
+             */
+            reopens_on: string | null;
+            /**
              * Flag
              * @description What a person doubts about the entry; null if nothing.
              */
             flag: string | null;
             /**
              * Review
-             * @description What needs a look: "flag", "hours" (a newer source disagrees) or "match" (several entries fit).
+             * @description What needs a look: "flag", "hours" (a newer source disagrees), "match" (several entries fit) or "reopening" (the day it should open again has come: ask whether it did).
              */
-            review: ("flag" | "hours" | "match")[];
+            review: ("flag" | "hours" | "match" | "reopening")[];
             links: components["schemas"]["MapLinks"];
             /** Notes */
             notes: string;
@@ -1972,15 +1992,25 @@ export interface components {
              */
             closed_permanently: boolean;
             /**
+             * Closed
+             * @description Whether it is closed today, going by a person. Null as well once the day of reopening has come.
+             */
+            closed: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description The day it opens again after being closed for_now; null if unknown.
+             */
+            reopens_on: string | null;
+            /**
              * Flag
              * @description What a person doubts about the entry; null if nothing.
              */
             flag: string | null;
             /**
              * Review
-             * @description What needs a look: "flag", "hours" (a newer source disagrees) or "match" (several entries fit).
+             * @description What needs a look: "flag", "hours" (a newer source disagrees), "match" (several entries fit) or "reopening" (the day it should open again has come: ask whether it did).
              */
-            review: ("flag" | "hours" | "match")[];
+            review: ("flag" | "hours" | "match" | "reopening")[];
             links: components["schemas"]["MapLinks"];
             /**
              * Open At Requested Time
@@ -2079,15 +2109,25 @@ export interface components {
              */
             closed_permanently: boolean;
             /**
+             * Closed
+             * @description Whether it is closed today, going by a person. Null as well once the day of reopening has come.
+             */
+            closed: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description The day it opens again after being closed for_now; null if unknown.
+             */
+            reopens_on: string | null;
+            /**
              * Flag
              * @description What a person doubts about the entry; null if nothing.
              */
             flag: string | null;
             /**
              * Review
-             * @description What needs a look: "flag", "hours" (a newer source disagrees) or "match" (several entries fit).
+             * @description What needs a look: "flag", "hours" (a newer source disagrees), "match" (several entries fit) or "reopening" (the day it should open again has come: ask whether it did).
              */
-            review: ("flag" | "hours" | "match")[];
+            review: ("flag" | "hours" | "match" | "reopening")[];
             links: components["schemas"]["MapLinks"];
         };
         /**
@@ -2146,6 +2186,16 @@ export interface components {
              * @description What may be wrong about this entry; an empty text gives no reason. Null once it is settled.
              */
             flag?: string | null;
+            /**
+             * Closed
+             * @description "for_good", "for_now" such as during a renovation, or null if it is not closed.
+             */
+            closed?: ("for_good" | "for_now") | null;
+            /**
+             * Reopens On
+             * @description With closed for_now: the first day it is open again. Null if unknown.
+             */
+            reopens_on?: string | null;
             /**
              * Opening Hours Note
              * @default
@@ -2780,6 +2830,8 @@ export interface operations {
                 visited?: boolean | null;
                 /** @description Whether something about the entry is open: a doubt, other hours elsewhere, a match. */
                 needs_review?: boolean | null;
+                /** @description Keep places that are closed for good. A text or needs_review also finds them. */
+                include_closed?: boolean;
                 last_visit_before?: string | null;
                 last_visit_after?: string | null;
                 /** @description Only places that are open now, or at open_at if given. */

@@ -8,7 +8,7 @@ It keeps your favourite places with notes, photos, ratings and a log of visits, 
   look within the borders of a city or region; or ask what you can reach in 20 minutes on foot, by bike, public
   transport or car.
 - **Remember:** log a visit in seconds, with or without a rating. Everyone who signs in shares the same places, and each
-  person rates for themselves.
+  person rates for themselves. Mark places as closed, for good or until they open again.
 - **Share:** send a place or a whole collection as text with Google Maps and Apple Maps links. Friends need neither this
   app nor an account, and ratings, visits and photos are never included.
 - **Navigate:** one tap opens directions in Google Maps.

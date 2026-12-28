@@ -12,6 +12,7 @@ import type { HoursVersion, PlaceRead, VisitRead } from '../api/types';
 import { CollectionDialog } from '../components/CollectionDialog';
 import { Origin, Week } from '../components/HoursWeek';
 import { useGoBack } from '../components/PanelHeader';
+import { closureText } from '../lib/closure';
 import { PhotoOrderDialog } from '../components/PhotoOrderDialog';
 import { FailedUploads, Lightbox, PhotoButtons, PhotoStrip, useUpload } from '../components/Photos';
 import type { FailedUpload } from '../components/Photos';
@@ -39,6 +40,7 @@ export function PlacePage() {
   const tags = [...place.tags, ...place.provider_tags];
   const needsReview = place.review.length > 0;
   const cover = place.photos[0];
+  const closure = closureText(place);
 
   return (
     <article className="flex min-h-full flex-col">
@@ -82,7 +84,13 @@ export function PlacePage() {
           </p>
           {place.address && <p className="mt-2 text-muted">{place.address}</p>}
           <RatingSummary place={place} />
-          {place.closed_permanently && (
+          {closure && (
+            <p role="status" className="mt-3 flex items-center gap-2 font-semibold text-danger">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+              {closure}
+            </p>
+          )}
+          {place.closed_permanently && place.closed !== 'for_good' && (
             <p role="status" className="mt-3 flex items-center gap-2 font-semibold text-danger">
               <AlertTriangle className="h-5 w-5 shrink-0" />
               OpenStreetMap lists it as closed for good

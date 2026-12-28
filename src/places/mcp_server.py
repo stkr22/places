@@ -51,9 +51,11 @@ Never invent coordinates. Take them from lookup_address, from a map link or from
 Name the travel time's credit (attribution) when you give travel times, and say when a time is rough or borderline.
 Opening hours come with a source and a date. Mention them when they are old or disputed.
 places.review says what about an entry needs a look: "flag" (the user doubts it, see flag), "hours" (a source newer than
-the last check disagrees) or "match" (several entries in OpenStreetMap fit). Find out, for example on the place's
-website, and ask the user when in doubt. Then use save_place: correct opening_hours, or give hours_checked_on today's
-date if they were right; osm_id for the right entry; and flag null once the doubt is settled.
+the last check disagrees), "match" (several entries in OpenStreetMap fit) or "reopening" (closed for_now, and the day it
+should open again has come). Find out, for example on the place's website, and ask the user when in doubt.
+Then use save_place: correct opening_hours, or give hours_checked_on today's date if they were right; osm_id for the
+right entry; flag null once the doubt is settled; closed null if it is open again, or a later reopens_on.
+Places that are closed for good are left out of searches unless include_closed is set.
 """
 
 

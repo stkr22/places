@@ -1,7 +1,9 @@
 """Filters and travel times of the search, over the API."""
 
 import asyncio
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -245,6 +247,41 @@ async def test_slow_travel_server(
     instant = (await client.get("/api/v1/places", params={**TRANSIT, "routed": False})).json()
     assert len(instant["results"]) == 3
     assert travel.calls == []
+
+
+async def test_places_closed_for_good_only_show_on_request(client: httpx.AsyncClient, add_place: AddPlace) -> None:
+    gone = await add_place("Alte Post")
+    path = f"/api/v1/places/{gone['id']}"
+    read = (await client.patch(path, json={"closed": "for_good", "reopens_on": "2027-01-01"})).json()
+    assert (read["closed"], read["reopens_on"], read["open_now"], read["review"]) == ("for_good", None, False, [])
+    assert "Alte Post" not in await names(client)
+    assert "Alte Post" in await names(client, include_closed=True)
+    # Whoever names it wants to find it, and a doubt about it must not get lost.
+    assert await names(client, text="alte post") == ["Alte Post"]
+    await client.patch(path, json={"flag": ""})
+    assert await names(client, needs_review=True) == ["Alte Post"]
+    assert (await client.patch(path, json={"closed": "maybe"})).status_code == 422
+
+
+async def test_places_closed_for_now_come_back_with_a_question(client: httpx.AsyncClient, add_place: AddPlace) -> None:
+    always = {day: [{"open": "00:00", "close": "00:00"}] for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
+    place = await add_place("Umbau", opening_hours=always)
+    path = f"/api/v1/places/{place['id']}"
+    today = datetime.now(ZoneInfo(place["timezone"])).date()
+    ahead = today + timedelta(days=30)
+
+    async def close(day: date | None) -> tuple[object, ...]:
+        read = (await client.patch(path, json={"closed": "for_now", "reopens_on": day and day.isoformat()})).json()
+        return read["closed"], read["open_now"], read["review"]
+
+    assert await close(None) == ("for_now", False, [])
+    assert await close(ahead) == ("for_now", False, [])
+    assert "Umbau" in await names(client)
+    assert await names(client, open_at=f"{ahead - timedelta(days=1)}T12:00") == []
+    assert "Umbau" in await names(client, open_at=f"{ahead}T12:00")
+    assert await close(today) == (None, True, ["reopening"])
+    settled = (await client.patch(path, json={"closed": None})).json()
+    assert (settled["reopens_on"], settled["review"]) == (None, [])
 
 
 async def test_unknown_dates_are_not_recent(client: httpx.AsyncClient, add_place: AddPlace) -> None:

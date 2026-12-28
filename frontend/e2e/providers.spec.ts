@@ -122,3 +122,36 @@ test('a closed place is flagged and stays', async ({ page, api, tag }) => {
   await page.goto(`/places/${place.id}`);
   await expect(page.getByText('closed for good')).toBeVisible();
 });
+
+test('a place can be closed for now or for good', async ({ page, api, tag }) => {
+  const place = await api.place({ name: `Umbau ${tag}`, tags: [tag] });
+  await page.goto(`/places/${place.id}`);
+  const open = () => page.getByRole('button', { name: /Something wrong|Needs a look/ }).click();
+  const close = async (name: string) => {
+    await page.getByRole('dialog').getByRole('button', { name }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+  };
+  const year = new Date().getFullYear() + 1;
+  await open();
+  await page.getByLabel('Opens again on').fill(`${year}-03-01`);
+  await close('Closed for now');
+  await expect(page.getByRole('status').filter({ hasText: `Closed until 1 Mar ${year}` })).toBeVisible();
+
+  // The day has come.
+  const headers = { 'X-Requested-With': 'places' };
+  expect((await page.request.patch(`/api/v1/places/${place.id}`, { data: { reopens_on: '2026-01-01' }, headers })).ok()).toBe(true);
+  await page.goto('/review');
+  await page.getByRole('link', { name: `Umbau ${tag}` }).click();
+  await expect(page.getByRole('heading', { name: 'Is it open again?' })).toBeVisible();
+  await close('Closed for good');
+  await expect(page.getByText('Closed for good', { exact: true })).toBeVisible();
+
+  await page.goto(`/?tag=${tag}`);
+  const row = page.getByRole('link', { name: `Umbau ${tag}` });
+  await expect(page.getByText('No place matches these filters.')).toBeVisible();
+  await expect(row).toBeHidden();
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('button', { name: 'Show those closed for good' }).click();
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(row).toContainText('Closed for good');
+});

@@ -62,7 +62,7 @@ function toGeoJson(places: PlaceResult[], outside: PlaceResult[]): FeatureCollec
   });
   return {
     type: 'FeatureCollection',
-    features: [...places.map((place) => feature(place, false)), ...outside.map((place) => feature(place, true))],
+    features: [...places.map((place) => feature(place, place.closed !== null)), ...outside.map((place) => feature(place, true))],
   };
 }
 

@@ -23,6 +23,8 @@ export interface Filters {
   /** Places without a visit. */
   explore: boolean;
   openNow: boolean;
+  /** Also shows places that are closed for good. */
+  withClosed: boolean;
   collection?: string;
   /** "me" follows the user's position. */
   near?: 'me' | Point;
@@ -61,6 +63,7 @@ export function readFilters(params: URLSearchParams): Filters {
     prices: PRICE_LEVELS.filter((level) => params.getAll('price').includes(`${level}`)),
     explore: params.has('explore'),
     openNow: params.has('open'),
+    withClosed: params.has('closed'),
     collection: params.get('collection') ?? undefined,
     near: parsePoint(params.get('near')),
     mode,
@@ -81,6 +84,7 @@ export function writeFilters(filters: Filters): URLSearchParams {
   filters.prices.forEach((level) => params.append('price', `${level}`));
   if (filters.explore) params.set('explore', '1');
   if (filters.openNow) params.set('open', '1');
+  if (filters.withClosed) params.set('closed', '1');
   if (filters.collection) params.set('collection', filters.collection);
   if (filters.near) {
     params.set('near', filters.near === 'me' ? 'me' : `${filters.near.lat.toFixed(5)},${filters.near.lon.toFixed(5)}`);
@@ -109,6 +113,7 @@ export function toApiParams(filters: Filters, origin: Point | undefined): string
   filters.prices.forEach((level) => params.append('price', `${level}`));
   if (filters.explore) params.set('visited', 'false');
   if (filters.openNow) params.set('open_now', 'true');
+  if (filters.withClosed) params.set('include_closed', 'true');
   if (filters.collection) params.set('collection', filters.collection);
   if (filters.near && filters.mode === 'area') {
     params.set('area', filters.area ?? '');
@@ -137,7 +142,7 @@ export function nearLabel({ near, nearName, mode, minutes, km }: Filters): strin
 
 /** Filters that only show in the filter dialog. */
 export function hiddenFilterCount(filters: Filters): number {
-  return filters.categories.length + filters.tags.length + filters.prices.length + (filters.minRating ? 1 : 0);
+  return filters.categories.length + filters.tags.length + filters.prices.length + (filters.minRating ? 1 : 0) + (filters.withClosed ? 1 : 0);
 }
 
 export function hasFilters(filters: Filters): boolean {

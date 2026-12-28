@@ -39,7 +39,7 @@ export function FilterDialog({ filters, onApply, onClose }: Props) {
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => setDraft({ ...draft, categories: [], tags: [], prices: [], minRating: undefined, collection: undefined })}
+            onClick={() => setDraft({ ...draft, categories: [], tags: [], prices: [], minRating: undefined, withClosed: false, collection: undefined })}
           >
             Reset
           </button>
@@ -81,6 +81,11 @@ export function FilterDialog({ filters, onApply, onClose }: Props) {
           ))}
         </Group>
         <PriceChoice chosen={draft.prices} onToggle={(level) => setDraft({ ...draft, prices: toggle(draft.prices, level) })} />
+        <Group label="Closed places">
+          <button type="button" className="chip" aria-pressed={draft.withClosed} onClick={() => setDraft({ ...draft, withClosed: !draft.withClosed })}>
+            Show those closed for good
+          </button>
+        </Group>
         {tags.length > 0 && (
           <Group label="Tags">
             {shownTags.map(({ name }) => (

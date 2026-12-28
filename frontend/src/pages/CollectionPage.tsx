@@ -12,6 +12,7 @@ import { collectionQuery, collectionsQuery } from '../api/queries';
 import type { CollectionRead, PlaceSummary } from '../api/types';
 import { CollectionGrid } from '../components/CollectionGrid';
 import { ShareCollectionDialog } from '../components/ShareDialog';
+import { closureText } from '../lib/closure';
 import { useToast } from '../components/Toast';
 import { DeleteButton, Dialog } from '../components/ui/Dialog';
 import { Field } from '../components/ui/Field';
@@ -100,6 +101,7 @@ export function CollectionPage() {
 }
 
 function Entry({ place, onRemove }: { place: PlaceSummary; onRemove: () => void }) {
+  const closure = closureText(place);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: place.id });
   return (
     <li
@@ -114,7 +116,10 @@ function Entry({ place, onRemove }: { place: PlaceSummary; onRemove: () => void 
         <PlacePicture place={place} />
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 font-sign text-xl font-bold leading-tight">{place.name}</span>
-          <span className="block truncate text-[0.95rem] text-muted">{place.address || place.category.name}</span>
+          <span className="block truncate text-[0.95rem] text-muted">
+            {closure && <span className="mr-2 font-medium text-danger">{closure}</span>}
+            {place.address || place.category.name}
+          </span>
         </span>
         <RatingPlate average={place.rating_average} visited={place.visit_count > 0} />
       </Link>

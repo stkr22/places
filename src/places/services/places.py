@@ -46,6 +46,8 @@ async def store_place(session: AsyncSession, data: PlaceCreate) -> Place:
     place.timezone = place.timezone or get_settings().DEFAULT_TIMEZONE
     if place.opening_hours is not None and place.hours_checked_on is None:
         place.hours_checked_on = _today(place)
+    if place.closed != "for_now":
+        place.reopens_on = None
     session.add(place)
     await session.flush()
     if data.osm_id:
@@ -70,6 +72,8 @@ async def update_place(session: AsyncSession, place_id: uuid.UUID, data: PlaceUp
     place.sqlmodel_update(changes)
     if place.opening_hours is None:
         place.hours_checked_on = None
+    if place.closed != "for_now":
+        place.reopens_on = None
     place.updated_at = utcnow()
     session.add(place)
     await session.commit()

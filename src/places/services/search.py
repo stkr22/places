@@ -138,6 +138,11 @@ def _filter(
         (shape is not None, lambda e: shape is not None and shape.contains(e.place.lat, e.place.lon)),
         (params.liked is not None, lambda e: e.liked == params.liked),
         (params.needs_review is not None, lambda e: bool(e.review) == params.needs_review),
+        # Whoever names a place wants to find it, open or not.
+        (
+            not (params.include_closed or params.text.strip() or params.needs_review),
+            lambda e: e.place.closed != "for_good",
+        ),
         (params.visited is not None, lambda e: bool(e.visits) == params.visited),
         (
             params.last_visit_before is not None,
