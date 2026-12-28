@@ -24,7 +24,7 @@ def export_all(catalog: Catalog) -> dict[str, Any]:
 
 def _place(catalog: Catalog, entry: PlaceEntry) -> dict[str, Any]:
     """Return a place with the details that the UI doesn't show."""
-    data = catalog.place_read(entry).model_dump(mode="json", exclude={"links", "open_now"})
+    data = catalog.place_read(entry).model_dump(mode="json", exclude={"links", "open_now", "suggested_collections"})
     data["updated_at"] = entry.place.updated_at.isoformat()
     for visit, stored in zip(data["visits"], entry.visits, strict=True):
         author = stored.visit.created_by

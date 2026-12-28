@@ -86,7 +86,7 @@ export function PlaceList({ results, filters, search, currentId, onReset, onPick
   }
   if (places.length === 0) {
     return hasFilters(filters) ? (
-      <Message text={filters.near ? 'Nothing within reach. Allow more time or drop a filter.' : 'No place matches these filters.'}>
+      <Message text={filters.near ? 'Nothing within reach. Look further away or drop a filter.' : 'No place matches these filters.'}>
         <button type="button" className="btn-secondary" onClick={onReset}>
           Clear all filters
         </button>
@@ -111,7 +111,7 @@ export function PlaceList({ results, filters, search, currentId, onReset, onPick
           <li key={place.id} className="[contain-intrinsic-size:auto_90px] [content-visibility:auto]">
             <PlaceRow
               place={place}
-              distance={anchor && !filters.near ? distanceM(anchor, place) : undefined}
+              distance={filters.near && filters.mode === 'radius' ? (place.distance_m ?? undefined) : anchor && !filters.near ? distanceM(anchor, place) : undefined}
               search={search}
               current={place.id === currentId}
             />

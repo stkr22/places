@@ -7,6 +7,11 @@ export type Mode = (typeof MODES)[number];
 export const MODE_LABELS: Record<Mode, string> = { walk: 'On foot', bike: 'Bike', transit: 'Transit', car: 'Car' };
 export const MAX_MINUTES: Record<Mode, number> = { walk: 120, bike: 120, transit: 60, car: 120 };
 
+/** How "near" is limited: by the time it takes to get there, or by the distance alone. */
+export type Reach = Mode | 'radius';
+export const RADII_KM = [1, 2, 3, 5, 10, 15, 25, 50, 100, 200] as const;
+export const DEFAULT_KM = 15;
+
 export interface Filters {
   text: string;
   categories: string[];
@@ -18,8 +23,11 @@ export interface Filters {
   collection?: string;
   /** "me" follows the user's position. */
   near?: 'me' | Point;
-  mode: Mode;
+  /** What the point was called when it was looked up. */
+  nearName?: string;
+  mode: Reach;
   minutes: number;
+  km: number;
 }
 
 export const DEFAULT_MODE: Mode = 'transit';
@@ -33,7 +41,8 @@ function parsePoint(value: string | null): Filters['near'] {
 }
 
 export function readFilters(params: URLSearchParams): Filters {
-  const mode = MODES.find((known) => known === params.get('mode')) ?? DEFAULT_MODE;
+  const mode: Reach = params.get('mode') === 'radius' ? 'radius' : (MODES.find((known) => known === params.get('mode')) ?? DEFAULT_MODE);
+  const km = Number(params.get('km'));
   const minutes = Math.round(Number(params.get('min'))) || DEFAULT_MINUTES;
   const rating = Number(params.get('rating'));
   return {
@@ -47,7 +56,9 @@ export function readFilters(params: URLSearchParams): Filters {
     collection: params.get('collection') ?? undefined,
     near: parsePoint(params.get('near')),
     mode,
-    minutes: Math.min(Math.max(minutes, 5), MAX_MINUTES[mode]),
+    nearName: params.get('at') ?? undefined,
+    minutes: mode === 'radius' ? DEFAULT_MINUTES : Math.min(Math.max(minutes, 5), MAX_MINUTES[mode]),
+    km: RADII_KM.find((known) => known === km) ?? DEFAULT_KM,
   };
 }
 
@@ -64,14 +75,16 @@ export function writeFilters(filters: Filters): URLSearchParams {
   if (filters.near) {
     params.set('near', filters.near === 'me' ? 'me' : `${filters.near.lat.toFixed(5)},${filters.near.lon.toFixed(5)}`);
     params.set('mode', filters.mode);
-    params.set('min', `${filters.minutes}`);
+    if (filters.mode === 'radius') params.set('km', `${filters.km}`);
+    else params.set('min', `${filters.minutes}`);
+    if (filters.nearName && filters.near !== 'me') params.set('at', filters.nearName);
   }
   return params;
 }
 
 /** Changes with the filters that say where to look, as opposed to what for. */
-export function areaKey({ collection, near, mode, minutes }: Filters): string {
-  return JSON.stringify(near ? [collection, near, mode, minutes] : collection ? [collection] : '').replace(/^""$/, '');
+export function areaKey({ collection, near, mode, minutes, km }: Filters): string {
+  return JSON.stringify(near ? [collection, near, mode, mode === 'radius' ? km : minutes] : collection ? [collection] : '').replace(/^""$/, '');
 }
 
 /** Query string for the API. `origin` is missing while the position is still unknown. */
@@ -88,11 +101,23 @@ export function toApiParams(filters: Filters, origin: Point | undefined): string
   if (origin) {
     params.set('lat', origin.lat.toFixed(5));
     params.set('lon', origin.lon.toFixed(5));
-    params.set('mode', filters.mode);
-    params.set('max_minutes', `${filters.minutes}`);
-    params.set('include_outside', 'true');
+    if (filters.mode === 'radius') {
+      params.set('radius_m', `${filters.km * 1000}`);
+    } else {
+      params.set('mode', filters.mode);
+      params.set('max_minutes', `${filters.minutes}`);
+      params.set('include_outside', 'true');
+    }
   }
   return params.toString();
+}
+
+/** Says where "near" is, for its chip. */
+export function nearLabel({ near, nearName, mode, minutes, km }: Filters): string {
+  if (!near) return 'Nearby';
+  const limit = mode === 'radius' ? `${km} km` : `${minutes} min, ${MODE_LABELS[mode].toLowerCase()}`;
+  if (near === 'me') return limit;
+  return nearName ? `${nearName}, ${limit}` : limit;
 }
 
 /** Filters that only show in the filter dialog. */

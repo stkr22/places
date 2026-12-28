@@ -36,7 +36,7 @@ export function useResults(filters: Filters): Results {
   // Without a position nothing is known to be in reach; the matches then only show faded on the map.
   const noOrigin = isLocating || isLost;
   const params = toApiParams(filters, origin);
-  const hasTravel = !!origin;
+  const hasTravel = !!origin && filters.mode !== 'radius';
 
   const routed = useQuery(searchQuery(params, true));
   const rough = useQuery({ ...searchQuery(params, false), enabled: hasTravel });

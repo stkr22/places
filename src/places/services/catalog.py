@@ -5,7 +5,7 @@ is plain Python, and ratings, accents and opening hours have a single implementa
 """
 
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -38,11 +38,16 @@ from places.schemas.place import CollectionRef, PhotoRead, PlaceRead, PlaceSumma
 from places.schemas.provider import Description, HoursInUse, HoursVersion, MatchCandidate, MatchRead, UnclearMatch
 from places.schemas.visit import DishRead, RatingRead, VisitRead
 from places.services.errors import NotFoundError
+from places.services.geo import distance_m
 from places.services.hours import clearly_differ, is_open
 from places.services.links import map_links
 from places.services.text import clean_tags, fold
 
 MANUAL = "manual"
+# About a city.
+_NEIGHBOUR_M = 25_000
+_NEIGHBOUR_DEGREES = 0.25
+_SUGGESTIONS = 3
 # Whom to believe first, after a person. Hours read on the place's own website beat everyone else's; Apple's are
 # newer and more often right than those in OSM, but nothing refreshes them.
 _PROVIDER_ORDER = ("website", "apple", "osm")
@@ -281,6 +286,7 @@ class Catalog:
             visits=[self.visit_read(visit) for visit in entry.visits],
             photos=[PhotoRead.model_validate(photo, from_attributes=True) for photo in entry.photos],
             collections=[CollectionRef(id=c.id, name=c.name) for c in entry.collections],
+            suggested_collections=self._suggest_collections(entry),
             hours_in_use=entry.hours_in_use,
             website_in_use=place.website or entry.provided_text("website"),
             phone_in_use=place.phone or entry.provided_text("phone"),
@@ -290,6 +296,21 @@ class Catalog:
             reviews_url=entry.provided_text("reviews_url"),
             matches=[MatchRead.model_validate(match, from_attributes=True) for match in entry.matches],
         )
+
+    def _suggest_collections(self, entry: PlaceEntry) -> list[CollectionRef]:
+        """Return the collections that places close by are in; those of the same category count more."""
+        present = {collection.id for collection in entry.collections}
+        place = entry.place
+        scores: Counter[uuid.UUID] = Counter()
+        for other in self.places.values():
+            # The cheap check first: an export asks this for every place.
+            if other is entry or not other.collections or abs(other.place.lat - place.lat) > _NEIGHBOUR_DEGREES:
+                continue
+            if distance_m(place.lat, place.lon, other.place.lat, other.place.lon) <= _NEIGHBOUR_M:
+                weight = 3 if other.place.category_id == place.category_id else 1
+                scores.update({c.id: weight for c in other.collections if c.id not in present})
+        best = sorted(self.collections, key=lambda c: -scores[c.id])[:_SUGGESTIONS]
+        return [CollectionRef(id=c.id, name=c.name) for c in best if scores[c.id]]
 
     @staticmethod
     def _summary_fields(entry: PlaceEntry) -> dict[str, Any]:

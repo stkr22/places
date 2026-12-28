@@ -167,6 +167,7 @@ class PlaceRead(PlaceSummary):
     visits: list[VisitRead]
     photos: list[PhotoRead]
     collections: list[CollectionRef]
+    suggested_collections: list[CollectionRef] = Field(description="Others that likely fit, going by places close by.")
     hours_in_use: HoursInUse | None = Field(description="The opening hours that count, with their source and date.")
     website_in_use: str = Field(description="As entered, or else from an outside source.")
     phone_in_use: str = Field(description="As entered, or else from an outside source.")

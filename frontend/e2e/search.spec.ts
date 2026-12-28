@@ -110,3 +110,25 @@ test('filters leave the view alone, a collection and the button move it', async 
   await start(`/?collection=${id}`);
   await expect.poll(zoom).toBeLessThan(9);
 });
+
+test('a city limits the places to a radius around it', async ({ page, api, tag }) => {
+  await api.place({ name: `Mitte ${tag}`, lat: 53.55, lon: 10 });
+  await api.place({ name: `Umland ${tag}`, lat: 53.55, lon: 10.4 });
+  await page.route('**/api/v1/lookup?*', (route) =>
+    route.fulfill({ json: [{ name: 'Musterstadt', address: '', lat: 53.55, lon: 10, timezone: 'Europe/Berlin' }] }),
+  );
+  await page.goto(`/?q=${tag}`);
+  await page.getByRole('button', { name: 'Nearby' }).click();
+  await page.getByLabel('A city or address').fill('Muster');
+  await page.getByRole('button', { name: 'Musterstadt' }).click();
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('button', { name: 'Musterstadt, 15 km' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 place' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Musterstadt, 15 km' }).click();
+  await page.getByLabel('Distance at most').fill('7');
+  await page.getByRole('button', { name: 'Show places' }).click();
+  await expect(page.getByRole('heading', { name: '2 places' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Musterstadt, 50 km' })).toBeVisible();
+});

@@ -90,3 +90,18 @@ async def test_collections_nest_one_level_deep(client: httpx.AsyncClient) -> Non
     for collection, parent in ((top, other), (top, top), (other, other), (top, inner)):
         answer = await client.patch(f"/api/v1/collections/{collection}", json={"parent_id": parent})
         assert answer.status_code == 400
+
+
+async def test_collections_of_places_close_by_are_suggested(client: httpx.AsyncClient, add_place: AddPlace) -> None:
+    async def collect(name: str, *places: dict) -> None:
+        made = (await client.post("/api/v1/collections", json={"name": name})).json()["id"]
+        await client.put(f"/api/v1/collections/{made}/places", json={"place_ids": [place["id"] for place in places]})
+
+    place = await add_place("New", category="Museum")
+    here = [await add_place("Bar", category="Hike"), await add_place("Café", category="Museum", lat=52.6)]
+    await collect("Bars", here[0])
+    await collect("Cafés", here[1])
+    await collect("Far away", await add_place("Far", category="Museum", lat=48.1, lon=11.5))
+    await collect("Has it", place, *here)
+    found = (await client.get(f"/api/v1/places/{place['id']}")).json()
+    assert [collection["name"] for collection in found["suggested_collections"]] == ["Cafés", "Bars"]

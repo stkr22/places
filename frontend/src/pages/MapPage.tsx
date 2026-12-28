@@ -70,7 +70,7 @@ export function MapPage() {
   };
   const pick = (point: Point) => {
     if (!picking) return;
-    apply({ ...picking, near: point });
+    apply({ ...picking, near: point, nearName: undefined });
     setPicking(undefined);
   };
 

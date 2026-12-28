@@ -60,3 +60,15 @@ test('a collection holds others and covers their places', async ({ page, api, ta
   await expect(page.getByRole('link', { name: `Japan ${tag}` })).toContainText('2 collections, 2 places');
   await expect(page.getByRole('link', { name: `Kyoto ${tag}` })).toBeHidden();
 });
+
+test('one tap adds a place to a suggested collection and removes it', async ({ page, api, tag }) => {
+  // Far from the places of other tests, whose collections would be suggested too.
+  const [first, second] = [await api.place({ name: `Eins ${tag}`, lat: -40, lon: 60 }), await api.place({ name: `Zwei ${tag}`, lat: -40, lon: 60 })];
+  const { id } = await api.post<{ id: string }>('/collections', { name: `Nah ${tag}` });
+  await page.request.put(`/api/v1/collections/${id}/places/${first.id}`, { headers: { 'X-Requested-With': 'places' } });
+  await page.goto(`/places/${second.id}`);
+  await page.getByRole('button', { name: `Add to Nah ${tag}` }).click();
+  await expect(page.getByRole('link', { name: `Nah ${tag}` })).toBeVisible();
+  await page.getByRole('button', { name: `Remove from Nah ${tag}` }).click();
+  await expect(page.getByRole('button', { name: `Add to Nah ${tag}` })).toBeVisible();
+});

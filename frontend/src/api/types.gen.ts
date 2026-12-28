@@ -1715,6 +1715,11 @@ export interface components {
             photos: components["schemas"]["PhotoRead"][];
             /** Collections */
             collections: components["schemas"]["CollectionRef"][];
+            /**
+             * Suggested Collections
+             * @description Others that likely fit, going by places close by.
+             */
+            suggested_collections: components["schemas"]["CollectionRef"][];
             /** @description The opening hours that count, with their source and date. */
             hours_in_use: components["schemas"]["HoursInUse"] | null;
             /**

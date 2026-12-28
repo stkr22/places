@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bookmark, Clock, Heart, Layers, Navigation, Search, SlidersHorizontal, X } from 'lucide-react';
 
 import { collectionsQuery } from '../api/queries';
-import { hiddenFilterCount, MODE_LABELS } from '../lib/filters';
+import { hiddenFilterCount, nearLabel } from '../lib/filters';
 import type { Filters } from '../lib/filters';
 
 interface Props {
@@ -23,7 +23,7 @@ export function FilterBar({ filters, onChange, onNearby, onMore }: Props) {
       <div className="scrollbar-none -mx-3 flex gap-2 overflow-x-auto px-3 pb-1 md:-mx-5 md:px-5">
         <button type="button" className="chip" aria-pressed={!!filters.near} onClick={onNearby}>
           <Navigation className="h-4 w-4" />
-          {filters.near ? `${filters.minutes} min, ${MODE_LABELS[filters.mode].toLowerCase()}` : 'Nearby'}
+          {nearLabel(filters)}
         </button>
         {filters.collection && (
           <button

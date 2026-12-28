@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import {
-  AlertTriangle, ArrowLeft, CalendarPlus, ChevronDown, Clock, ExternalLink, Globe, Layers, MessageSquareText, Navigation, Pencil, Phone, Share2,
-  ThumbsDown, ThumbsUp, Ticket,
+  AlertTriangle, ArrowLeft, CalendarPlus, ChevronDown, Clock, ExternalLink, Globe, Layers, MessageSquareText, Navigation, Pencil, Phone, Plus, Share2,
+  ThumbsDown, ThumbsUp, Ticket, X,
 } from 'lucide-react';
 
-import { requestRefresh } from '../api/mutations';
+import { requestRefresh, setInCollection } from '../api/mutations';
 import { placeQuery } from '../api/queries';
 import type { HoursVersion, PlaceRead, VisitRead } from '../api/types';
 import { CollectionDialog } from '../components/CollectionDialog';
@@ -85,6 +85,8 @@ export function PlacePage() {
           )}
         </header>
 
+        <PlaceCollections place={place} onMore={() => setDialog('collections')} />
+
         {place.notes && <p className="whitespace-pre-wrap break-words border-l-4 border-plate pl-4 text-lg leading-snug">{place.notes}</p>}
 
         {place.description && (
@@ -147,14 +149,6 @@ export function PlacePage() {
             ))}
           </ol>
         </section>
-
-        <section>
-          <h2 className="section-title mb-2">Collections</h2>
-          <button type="button" className="btn-secondary w-full justify-start" onClick={() => setDialog('collections')}>
-            <Layers className="h-5 w-5 text-muted" />
-            {place.collections.length > 0 ? place.collections.map(({ name }) => name).join(', ') : 'Add to a collection'}
-          </button>
-        </section>
       </div>
 
       {/* The three things people come here for, within thumb reach. */}
@@ -176,6 +170,46 @@ export function PlacePage() {
       {dialog === 'share' && <SharePlaceDialog place={place} onClose={() => setDialog(undefined)} />}
       {dialog === 'collections' && <CollectionDialog place={place} onClose={() => setDialog(undefined)} />}
     </article>
+  );
+}
+
+/** One tap adds or removes; the dialog is only needed for collections that aren't suggested. */
+function PlaceCollections({ place, onMore }: { place: PlaceRead; onMore: () => void }) {
+  const { notify } = useToast();
+  const change = useMutation({
+    mutationFn: ({ id, member }: { id: string; name: string; member: boolean }) => setInCollection(id, place.id, member),
+    onSuccess: (_, { name, member }) => notify(member ? `Added to ${name}` : `Removed from ${name}`),
+  });
+  return (
+    <section>
+      <h2 className="section-title mb-2">Collections</h2>
+      <ul className="flex flex-wrap gap-2">
+        {place.collections.map(({ id, name }) => (
+          <li key={id} className="inline-flex min-h-11 items-center rounded-full bg-accent-soft pl-4">
+            <Link to={`/collections/${id}`} className="font-medium">
+              {name}
+            </Link>
+            <button type="button" aria-label={`Remove from ${name}`} className="flex h-11 w-11 items-center justify-center" disabled={change.isPending} onClick={() => change.mutate({ id, name, member: false })}>
+              <X className="h-4 w-4" />
+            </button>
+          </li>
+        ))}
+        {place.suggested_collections.map(({ id, name }) => (
+          <li key={id}>
+            <button type="button" aria-label={`Add to ${name}`} className="chip border-dashed" disabled={change.isPending} onClick={() => change.mutate({ id, name, member: true })}>
+              <Plus className="h-4 w-4" />
+              {name}
+            </button>
+          </li>
+        ))}
+        <li>
+          <button type="button" className="chip" onClick={onMore}>
+            <Layers className="h-4 w-4" />
+            Add to a collection
+          </button>
+        </li>
+      </ul>
+    </section>
   );
 }
 
