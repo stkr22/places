@@ -7,15 +7,15 @@ import httpx
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from places.auth.session import SESSION_COOKIE_NAME
-from places.auth.store import issue_api_token, issue_worker_token
+from places.auth.store import issue_api_token
+from places.config import get_settings
 from places.main import app
 from places.models import ProviderMatch, User
 from places.models.base import utcnow
 from places.schemas.common import OpeningHours
 from places.services import providers
 from places.services.hours import WEEKDAYS, clearly_differ
-from tests.conftest import AddPlace
+from tests.conftest import WORKER_HEADERS, AddPlace
 
 
 def daily(open_: str, close: str, but: tuple[str, ...] = ()) -> dict[str, Any]:
@@ -23,10 +23,9 @@ def daily(open_: str, close: str, but: tuple[str, ...] = ()) -> dict[str, Any]:
 
 
 @pytest.fixture
-async def worker(client: httpx.AsyncClient, session: AsyncSession, user: User):
-    headers = {"Authorization": f"Bearer {await issue_worker_token(session, user.id, 'worker')}"}
+async def worker(client: httpx.AsyncClient):
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1", headers=headers
+        transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1", headers=WORKER_HEADERS
     ) as api:
         yield api
 
@@ -59,13 +58,15 @@ async def test_a_worker_token_reaches_nothing_else(
     assert (await anon_client.get("/api/v1/worker/osm/due", headers=as_agent)).status_code == 401
 
 
-async def test_the_settings_page_can_create_a_worker_token(client: httpx.AsyncClient):
-    minted = await client.post("/auth/api-token", json={"name": "Worker", "kind": "worker"})
-    kinds = [row["kind"] for row in (await client.get("/auth/sessions")).json()]
-    assert sorted(kinds) == ["browser", "worker"]
-    client.cookies.delete(SESSION_COOKIE_NAME)
-    headers = {"Authorization": f"Bearer {minted.json()['token']}"}
-    assert (await client.get("/api/v1/worker/osm/due", headers=headers)).json() == []
+async def test_without_a_secret_nobody_is_the_worker(worker: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(get_settings(), "PLACES_WORKER_TOKEN", None)
+    for value in (WORKER_HEADERS["Authorization"], "Bearer ", "Bearer None", ""):
+        assert (await worker.get("/worker/osm/due", headers={"Authorization": value})).status_code == 401, value
+
+
+async def test_a_wrong_secret_is_refused(worker: httpx.AsyncClient):
+    for value in (b"Bearer wrong", "Bearer gehe\u00efm".encode(), b"Bearer "):
+        assert (await worker.get("/worker/osm/due", headers={b"Authorization": value})).status_code == 401, value
 
 
 async def test_places_are_due_when_new_old_or_marked(

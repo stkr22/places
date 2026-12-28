@@ -73,5 +73,8 @@ def test_secrets_do_not_leak_through_errors(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("PLACES_WORKER_TOKEN", "worker-secret")
     with pytest.raises(ValidationError) as worker:
         WorkerSettings(_env_file=None)
-    text = f"{missing.value} {short.value} {worker.value}"
+    with pytest.raises(ValidationError) as shared:
+        Settings(_env_file=None, SESSION_SECRET_KEY=KEY)
+    assert "PLACES_WORKER_TOKEN" in str(shared.value)
+    text = f"{missing.value} {short.value} {worker.value} {shared.value}"
     assert not any(secret in text for secret in ("oidc-secret", "too-short", "worker-secret"))

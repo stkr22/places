@@ -18,7 +18,8 @@ oidc:
 # Secrets are never values of this chart. Create them yourself; the keys become environment variables.
 # The app's: SESSION_SECRET_KEY, OIDC_CLIENT_SECRET and, with travel-time-mcp, TRAVEL_TIME_TOKEN
 existingSecret: places
-# The worker's: PLACES_WORKER_TOKEN. Apart from the first one, because the worker must not see the app's secrets.
+# Shared by the app and the worker: PLACES_WORKER_TOKEN. Apart from the first one, because the worker must not see the
+# app's other secrets. Only needed with the worker.
 workerExistingSecret: places-worker
 
 defaultPodOptions:
@@ -72,6 +73,13 @@ controllers:
           OIDC_ISSUER_URL: '{{ required "oidc.issuerUrl is required" .Values.oidc.issuerUrl }}'
           OIDC_CLIENT_ID: '{{ required "oidc.clientId is required" .Values.oidc.clientId }}'
           OIDC_REDIRECT_URI: "https://{{ .Values.host }}/auth/callback"
+          PLACES_WORKER_TOKEN:
+            valueFrom:
+              secretKeyRef:
+                name: "{{ .Values.workerExistingSecret }}"
+                key: PLACES_WORKER_TOKEN
+                # The app starts without it. The worker doesn't, so a missing secret still shows.
+                optional: true
         envFrom: *secret
         probes:
           liveness:
@@ -92,8 +100,7 @@ controllers:
         resources: *resources
         securityContext: *locked
 
-  # Fills in opening hours and contacts from OpenStreetMap. Turn it on once the app runs, because its token is
-  # created there, under Settings.
+  # Fills in opening hours and contacts from OpenStreetMap. Needs the secret named in workerExistingSecret.
   worker:
     enabled: false
     forceRename: "{{ .Release.Name }}-worker"

@@ -205,9 +205,8 @@ async def revoke_auth_session(session_id: uuid.UUID, current: BrowserSession, se
 
 @router.post("/api-token", response_model=ApiTokenRead, status_code=status.HTTP_201_CREATED)
 async def mint_api_token(payload: ApiTokenCreate, current: BrowserSession, session: SessionDep) -> ApiTokenRead:
-    """Mint a bearer token: for 90 days of API access as the current user, or for a year as the provider worker.
+    """Mint a bearer token for 90 days of API access as the current user.
 
     Shown only once. Revoke it through DELETE /auth/sessions/{id}.
     """
-    issue = store.issue_worker_token if payload.kind == "worker" else store.issue_api_token
-    return ApiTokenRead(token=await issue(session, current.user_id, payload.name))
+    return ApiTokenRead(token=await store.issue_api_token(session, current.user_id, payload.name))

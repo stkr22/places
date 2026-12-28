@@ -51,3 +51,21 @@ def test_photos_keep_their_cover_and_order(tmp_path: Path) -> None:
     with sqlite3.connect(database) as connection:
         rows = connection.execute("SELECT id, position FROM photos ORDER BY position").fetchall()
         assert rows == [("cover", 0), ("early", 1), ("late", 2)]
+
+
+def test_only_the_workers_tokens_are_removed(tmp_path: Path) -> None:
+    database = tmp_path / "places.db"
+    _upgrade(database, "0009_closures")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO users (id, oidc_sub, email, display_name, created_at) VALUES ('u', 's', '', 'A', ?)",
+            (NOW,),
+        )
+        connection.executemany(
+            "INSERT INTO auth_sessions (id, user_id, kind, label, created_at, expires_at) VALUES (?, 'u', ?, '', ?, ?)",
+            [(kind, kind, NOW, NOW) for kind in ("browser", "api", "worker")],
+        )
+    _upgrade(database, "head")
+    with sqlite3.connect(database) as connection:
+        kinds = connection.execute("SELECT kind FROM auth_sessions ORDER BY kind").fetchall()
+        assert kinds == [("api",), ("browser",)]

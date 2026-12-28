@@ -7,18 +7,15 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlmodel.ext.asyncio.session import AsyncSession
 
-from places.auth.store import issue_worker_token
 from places.main import app
-from places.models import User
 from places.schemas.provider import DuePlace
 from places.worker import run
 from places.worker.matching import Entry, choose
 from places.worker.osm import OsmProvider
 from places.worker.provider import ProviderUnavailableError
 from places.worker.run import run_batch
-from tests.conftest import AddPlace
+from tests.conftest import WORKER_HEADERS, AddPlace
 
 
 def entry(name: str, distance: float, *others: str) -> Entry:
@@ -136,14 +133,11 @@ async def test_an_overloaded_server_is_no_answer(failure: httpx.Response, wait: 
     assert caught.value.retry_after == wait
 
 
-async def test_the_loop_fills_the_app_and_a_failure_keeps_the_values(
-    client: httpx.AsyncClient, session: AsyncSession, user: User, add_place: AddPlace
-):
-    headers = {"Authorization": f"Bearer {await issue_worker_token(session, user.id, 'worker')}"}
+async def test_the_loop_fills_the_app_and_a_failure_keeps_the_values(client: httpx.AsyncClient, add_place: AddPlace):
     transport = httpx.ASGITransport(app=app)
     place = await add_place("Trattoria")
     overpass = Overpass(node(1, name="Trattoria", amenity="restaurant", cuisine="italian", opening_hours="24/7"))
-    async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=headers) as api:
+    async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=WORKER_HEADERS) as api:
         assert await run_batch(api, overpass.provider, 5) is True
         assert await run_batch(api, overpass.provider, 5) is False
 

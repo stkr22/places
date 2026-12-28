@@ -89,8 +89,8 @@ export async function reloadAreas(): Promise<void> {
   void queryClient.invalidateQueries({ queryKey: ['places', 'search'] });
 }
 
-export async function createToken(name: string, kind: 'api' | 'worker' = 'api'): Promise<string> {
-  const { token } = await api<{ token: string }>('/auth/api-token', { method: 'POST', ...jsonBody({ name, kind }) });
+export async function createToken(name: string): Promise<string> {
+  const { token } = await api<{ token: string }>('/auth/api-token', { method: 'POST', ...jsonBody({ name }) });
   await queryClient.invalidateQueries({ queryKey: ['auth-sessions'] });
   return token;
 }
