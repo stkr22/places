@@ -11,7 +11,9 @@ NOW = "2026-01-01 00:00:00"
 
 def _upgrade(database: Path, revision: str) -> None:
     env = {**os.environ, "DATABASE_URL": f"sqlite+aiosqlite:///{database}", "SESSION_SECRET_KEY": "x" * 32}
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", revision], check=True, env=env, capture_output=True)
+    subprocess.run(  # noqa: S603 - fixed command, no outside input
+        [sys.executable, "-m", "alembic", "upgrade", revision], check=True, env=env, capture_output=True
+    )
 
 
 def _add_place(connection: sqlite3.Connection) -> None:
