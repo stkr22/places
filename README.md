@@ -43,3 +43,7 @@ release-please opens a release PR from the conventional commits on `main`. Mergi
 publishes the image `ghcr.io/stkr22/places` and the chart `oci://ghcr.io/stkr22/charts/places` with the same version.
 The repository needs the secrets `APP_ID` and `APP_PRIVATE_KEY`. The chart runs the migrations; without it,
 run `alembic upgrade head` from the image before starting a new version.
+
+The release PR runs only the lockfile check, the container build and the chart check (`scope` in
+`.github/workflows/ci.yml`), because the code on `main` already passed the full CI. This relies on the ruleset for
+`main`: changes only through a PR that is up to date, with `ci-ok` as the required check.
